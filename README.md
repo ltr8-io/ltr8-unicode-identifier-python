@@ -252,9 +252,9 @@ compose backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
 | normalize NFKC | 4 | 40 |
 | normalize NFKD | 4 | 40 |
 | normalize NFKC_CASEFOLD | 4 | 20 |
-| parse, default | 8 | 10 |
+| parse, default | 12 | 10 |
 | parse, NFKC_CASEFOLD | 12 | 20 |
-| parse, NFKC | 8 | 40 |
+| parse, NFKC | 12 | 40 |
 | parse, ID and NFD | 16 | 12 |
 | violation | 10 | 10 |
 | identifier_end | 6 | 2 |
