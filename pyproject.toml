@@ -1,0 +1,94 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ltr8-unicode-identifier"
+version = "0.0.0.dev0"
+description = "Unicode identifiers (UAX #31), forms (UAX #15), confusables and levels (UTS #39)."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "LICENSE-unicode.txt"]
+keywords = ["unicode", "identifier", "uax31", "uax15", "uts39", "confusables", "normalization"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Software Development :: Libraries",
+  "Topic :: Text Processing :: General",
+  "Typing :: Typed",
+  # PyPI refuses a package of this classifier. It goes in the change that sets the first version.
+  "Private :: Do Not Upload",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/ltr8-io/ltr8-unicode-identifier-python#readme"
+Author = "https://litterat.io/"
+Repository = "https://github.com/ltr8-io/ltr8-unicode-identifier-python"
+Issues = "https://github.com/ltr8-io/ltr8-unicode-identifier/issues"
+
+[dependency-groups]
+# Exact, so that a tool's release breaks no build: a change moves a pin.
+dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "build==1.6.1", "twine==7.0.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ltr8"]
+
+[tool.hatch.build.targets.sdist]
+# The tests ship, and with them scripts/fetch-references.sh, which fetches the hub's data and
+# cases that they read and that the tables are made from; what it fetches, .references/, does not.
+include = [
+  "/src",
+  "/tests",
+  "/scripts",
+  "/LICENSE",
+  "/NOTICE",
+  "/LICENSE-unicode.txt",
+  "/README.md",
+  "/CHANGELOG.md",
+  "/pyproject.toml",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.format]
+# The tables are written by scripts/generate_tables.py, and CI checks that they are what it writes.
+exclude = ["src/ltr8/unicode_identifier/_ucd.py", "src/ltr8/unicode_identifier/_data_*.py"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF", "PL", "PT", "PIE", "RET", "TID"]
+ignore = [
+  "PLR2004", # the limits and the octets of UTF-8 are written as the standards write them
+  "PLR0911", # a judgement has a way out for each fault
+  "PLR0912", # as above
+  "PLR0913", # a profile is made of its options
+  "PLR0915", # as above
+  "PLR0917", # as above
+  "PT018",   # an assertion of several facts of one object reads best as one line
+  "UP040",   # a Literal alias is read by get_args, which a ``type`` statement would hide
+]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+namespace_packages = true
+explicit_package_bases = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-p", "pytester"]
+xfail_strict = true

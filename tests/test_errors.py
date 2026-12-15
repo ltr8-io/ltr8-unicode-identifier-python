@@ -1,0 +1,223 @@
+"""A refusal holds nothing of the text, and is made again only by its constructor."""
+
+import copy
+import gc
+import pickle
+import traceback
+import types
+from typing import Any, get_args
+
+import pytest
+
+from ltr8.unicode_identifier import (
+    IdentifierConstraintError,
+    IdentifierError,
+    IdentifierParser,
+    IdentifierProfile,
+    IdentifierSyntaxError,
+    Normalization,
+)
+from tests.test_profile import _Forged
+
+SECRET = "\u00e9secret\u00e9-\u0301"
+PARSER = IdentifierParser(IdentifierProfile(normalization="NFD"))
+
+
+def _refusal(text: str) -> IdentifierError:
+    try:
+        PARSER.parse(text)
+    except IdentifierError as error:
+        return error
+    raise AssertionError("no refusal")
+
+
+def _held(error: BaseException) -> list[object]:
+    """Everything the error holds that could be a part of the text, by each way a caller reads."""
+    seen = [str(error), repr(error), *error.args, *vars(error).values(), error.__context__]
+    seen += [error.__cause__, error.__dict__, *traceback.format_exception_only(error)]
+    return seen
+
+
+@pytest.mark.parametrize("text", [SECRET, "secret\u0301" + "-", "\u00e9-", "", "a" * 400])
+def test_a_refusal_holds_nothing_of_the_text(text: str) -> None:
+    error = _refusal(text)
+    for held in _held(error):
+        shown = repr(held)
+        assert "secret" not in shown
+        assert "\u00e9" not in shown
+        assert "\u0301" not in shown
+    assert error.__context__ is None and error.__cause__ is None
+    assert error.__suppress_context__ is False or error.__suppress_context__ is True
+    for dumped in (pickle.dumps(error, protocol=p) for p in range(pickle.HIGHEST_PROTOCOL + 1)):
+        assert b"secret" not in dumped and "\u00e9".encode() not in dumped
+
+
+def test_nothing_that_the_text_is_is_kept_by_the_error() -> None:
+    text = "\u00e9" * 10 + "-"
+    error = _refusal(text)
+    referred = gc.get_referents(error)
+    assert all(not (isinstance(item, str) and "\u00e9" in item) for item in referred)
+    assert all(text is not item for item in referred)
+
+
+def test_a_syntax_error_has_a_rule_an_index_and_where_the_index_is() -> None:
+    error = IdentifierSyntaxError("NOT_IDENTIFIER_CHARACTER", 4, True)
+    assert (error.rule, error.index, error.in_value) == ("NOT_IDENTIFIER_CHARACTER", 4, True)
+    assert type(error.index) is int and type(error.in_value) is bool
+    assert error.args == ("NOT_IDENTIFIER_CHARACTER", 4, True)
+    assert str(error) == (
+        "the character at index 4 is neither a continue nor a medial one, "
+        "counted in the value that the form made of the text"
+    )
+    assert isinstance(error, IdentifierError) and isinstance(error, ValueError)
+    assert str(IdentifierSyntaxError("EMPTY", 0)).startswith("the value has no character")
+
+
+def test_a_constraint_error_has_a_constraint_and_a_limit() -> None:
+    error = IdentifierConstraintError("MAX_LENGTH", 256)
+    assert (error.constraint, error.limit) == ("MAX_LENGTH", 256)
+    assert error.args == ("MAX_LENGTH", 256)
+    assert "256" in str(error) and "UTF-8" in str(error)
+    assert isinstance(error, IdentifierError)
+    assert not isinstance(error, IdentifierSyntaxError)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        IdentifierSyntaxError("EMPTY", 0),
+        IdentifierSyntaxError("MEDIAL_AT_END", 7, True),
+        IdentifierConstraintError("MIN_LENGTH", 3),
+    ],
+)
+def test_an_error_pickles_and_copies_by_its_constructor(error: IdentifierError) -> None:
+    for remade in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
+        assert type(remade) is type(error) and remade.args == error.args
+        assert vars(remade) == vars(error) and str(remade) == str(error)
+
+
+@pytest.mark.parametrize(
+    ("cls", "arguments"),
+    [
+        (IdentifierSyntaxError, ("NOPE", 0, False)),
+        (IdentifierSyntaxError, ("EMPTY", -1, False)),
+        (IdentifierSyntaxError, ("EMPTY", 0, 1)),
+        (IdentifierSyntaxError, ("EMPTY", "0", False)),
+        (IdentifierSyntaxError, ("NOT_NORMALIZED", 0, False)),
+        (IdentifierConstraintError, ("MAX", 3)),
+        (IdentifierConstraintError, ("MAX_LENGTH", -3)),
+        (IdentifierConstraintError, ("MAX_LENGTH", True)),
+    ],
+)
+def test_an_error_made_by_hand_or_by_a_pickle_is_judged(
+    cls: type, arguments: tuple[Any, ...]
+) -> None:
+    with pytest.raises((ValueError, TypeError)):
+        cls(*arguments)
+    with pytest.raises((ValueError, TypeError)):
+        pickle.loads(pickle.dumps(_Forged(cls, arguments)))
+
+
+def test_an_error_takes_no_state_after_it_is_made() -> None:
+    error = IdentifierSyntaxError("EMPTY", 0)
+    with pytest.raises(TypeError):
+        error.__setstate__({"index": 5})
+    forged = _Forged(lambda: None, ())
+    assert forged.arguments == ()
+
+
+def test_an_index_is_an_int_for_every_rule() -> None:
+    for text in ("", "1", "a b", "a" * 400, "\ud800"):
+        error = PARSER.refusal(text)
+        if isinstance(error, IdentifierSyntaxError):
+            assert type(error.index) is int and error.index >= 0
+
+
+_SKIPPED = (
+    type,
+    types.ModuleType,
+    types.FunctionType,
+    types.BuiltinFunctionType,
+    types.MethodType,
+    types.CodeType,
+    types.FrameType,
+    types.TracebackType,
+)
+_TEXTS = [
+    "zqxjv-zqxjv",
+    "ZQXJV\u00e9\ufb01\u0301-ZQXJV",
+    "zqxjv\u2603zqxjv",
+    "ZQXJV\u00e9" * 20 + "-",
+]
+_PIECES = ("zqxjv", "\u00e9", "\u0301", "\ufb01", "\u2603", "e\u0301")
+
+
+def _texts_reached(root: object) -> list[object]:
+    """Every str and bytes that the object refers to, whatever it is, but for a traceback."""
+    seen: set[int] = set()
+    found: list[object] = []
+    stack = [root]
+    while stack:
+        item = stack.pop()
+        if id(item) in seen or isinstance(item, _SKIPPED):
+            continue
+        seen.add(id(item))
+        if isinstance(item, str | bytes):
+            found.append(item)
+        else:
+            stack.extend(gc.get_referents(item))
+    return found
+
+
+def _holds_a_piece(item: object) -> bool:
+    if isinstance(item, bytes):
+        shown = item.decode("latin-1")
+        pieces = tuple(piece.encode().decode("latin-1") for piece in _PIECES)
+    else:
+        shown = str(item).lower()
+        pieces = tuple(piece.lower() for piece in _PIECES)
+    return any(piece in shown for piece in pieces)
+
+
+@pytest.mark.parametrize("form", get_args(Normalization))
+@pytest.mark.parametrize("text", _TEXTS)
+def test_every_refusal_of_every_form_holds_nothing_of_the_text(form: str, text: str) -> None:
+    profile = IdentifierProfile(normalization=form)  # type: ignore[arg-type]
+    parser = IdentifierParser(profile)
+    with pytest.raises(IdentifierSyntaxError) as raised:
+        parser.parse(text)
+    refusal = parser.refusal(text)
+    assert isinstance(refusal, IdentifierSyntaxError)
+    assert (refusal.rule, refusal.index, refusal.in_value) == (
+        raised.value.rule,
+        raised.value.index,
+        raised.value.in_value,
+    )
+    for error in (raised.value, refusal):
+        assert error.__cause__ is None and error.__context__ is None
+        assert not hasattr(error, "text") and not hasattr(error, "value")
+        assert not _holds_a_piece(str(error)) and not _holds_a_piece(repr(error))
+        for reached in (*_texts_reached(error), *_texts_reached(vars(error))):
+            assert not _holds_a_piece(reached), reached
+        for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+            assert not _holds_a_piece(pickle.dumps(error, protocol=protocol))
+        assert not _holds_a_piece(pickle.dumps(copy.deepcopy(error)))
+    found = profile.violation(text)
+    assert found is not None
+    assert not _holds_a_piece(found.message) and not _holds_a_piece(repr(found))
+    assert not _holds_a_piece(str(found.rule))
+    # The one character that a violation holds, by design, is its code point and nothing more.
+    for reached in _texts_reached(found):
+        assert reached is found.code_point or not _holds_a_piece(reached), reached
+    assert found.code_point is None or len(found.code_point) == 1
+
+
+@pytest.mark.parametrize("text", _TEXTS)
+def test_a_refusal_of_a_length_holds_nothing_of_the_text(text: str) -> None:
+    parser = IdentifierParser(IdentifierProfile(), min_length=len(text.encode()) + 1)
+    refusal = parser.refusal(text)
+    assert isinstance(refusal, IdentifierConstraintError)
+    assert refusal.constraint == "MIN_LENGTH"
+    for reached in _texts_reached(refusal):
+        assert not _holds_a_piece(reached), reached
+    assert not _holds_a_piece(repr(refusal)) and not _holds_a_piece(str(refusal))

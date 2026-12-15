@@ -1,0 +1,108 @@
+"""
+The README's examples, run as they are written, and the figures it states of the limits, the
+suite and the costs. In an example, an expression with a comment after it has the value whose
+``ascii`` the comment is.
+"""
+
+import ast
+import re
+import runpy
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import ltr8.unicode_identifier as library
+from ltr8.unicode_identifier import IdentifierParser, IdentifierProfile
+from tests.test_conformance_suite import CAPABILITIES, FAMILIES, TOTAL
+
+ROOT = Path(__file__).resolve().parent.parent
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+# The prose as one line, which is wrapped.
+PROSE = " ".join(README.split())
+_BLOCK = re.compile(r"^( *)```python\n(.*?)^\1```$", re.MULTILINE | re.DOTALL)
+_STATED = re.compile(r"  # (.*)$")
+
+
+class _Stated(ast.NodeTransformer):
+    """Passes each expression that has a comment to ``check``, with the comment."""
+
+    def __init__(self, lines: list[str]) -> None:
+        self._lines = lines
+        self.count = 0
+
+    def visit_Expr(self, node: ast.Expr) -> ast.AST:
+        assert node.end_lineno is not None
+        comment = _STATED.search(self._lines[node.end_lineno - 1])
+        if comment is None:
+            return node
+        self.count += 1
+        arguments = [node.value, ast.Constant(comment[1])]
+        return ast.Expr(ast.Call(ast.Name("check", ast.Load()), arguments, []))
+
+
+def test_the_examples_answer_as_written() -> None:
+    def check(value: object, stated: str) -> None:
+        assert ascii(value) == stated
+
+    # One after another, as a reader meets them, so a later one uses the names of an earlier.
+    names: dict[str, Any] = {"check": check}
+    blocks = _BLOCK.findall(README)
+    assert len(blocks) == README.count("```python") == 7
+    stated = 0
+    for indent, block in blocks:
+        source = "".join(line.removeprefix(indent) for line in block.splitlines(keepends=True))
+        transformer = _Stated(source.splitlines())
+        tree = ast.fix_missing_locations(transformer.visit(ast.parse(source)))
+        exec(compile(tree, "README.md", "exec"), names)
+        # A comment after anything but an expression would not be checked.
+        assert transformer.count == len(re.findall(_STATED.pattern, source, re.MULTILINE))
+        stated += transformer.count
+    assert stated == 28
+
+
+def test_names_every_public_name() -> None:
+    for name in library.__all__:
+        assert f"`{name}" in README, name
+
+
+def test_states_the_limits_and_the_conformance_counts() -> None:
+    assert "| An identifier | 256 | 2,048 |" in PROSE
+    assert IdentifierParser(IdentifierProfile()).max_length == 256
+    assert IdentifierParser(IdentifierProfile(), max_length=2048).max_length == 2048
+    with pytest.raises(ValueError, match="above 2048"):
+        IdentifierParser(IdentifierProfile(), max_length=2049)
+    assert f"{TOTAL:,} cases of {len(FAMILIES)} files" in PROSE
+    assert "runs 1,446 and skips 364: the 257 cases of `octets`" in PROSE
+    assert "the 107 of `joiners`" in PROSE
+    assert "it runs 1,553 and skips the 257" in PROSE
+    assert TOTAL - CAPABILITIES["octets"] - CAPABILITIES["joiners"] == 1_446
+    assert TOTAL - CAPABILITIES["octets"] == 1_553
+
+
+def test_states_the_unicode_version_of_each_python() -> None:
+    table = {"3.12": "15.0", "3.13": "15.1", "3.14": "16.0", "3.15": "17.0"}
+    for python, unicode in table.items():
+        assert f"| {python} | {unicode} |" in PROSE
+    assert sys.version_info >= (3, 12)
+    assert "Python 3.12 or later" in PROSE
+
+
+def test_states_each_ceiling_of_the_costs_it_names() -> None:
+    measure = runpy.run_path(str(ROOT / "scripts" / "measure.py"))
+    ceilings = measure["CEILINGS"]
+    stated = re.findall(r"^\| ([^|]+) \| ([\d.]+) \| ([\d.]+) \|$", README, re.MULTILINE)
+    rows = {name.strip(): (float(time), float(memory)) for name, time, memory in stated}
+    assert {k: v for k, v in rows.items() if k in ceilings} == ceilings
+    assert len(ceilings) == 16
+    shapes = len(measure["_shapes"]())
+    assert f"tries {shapes} shapes of text at 256 bytes and at 2,048 for each of 16" in PROSE
+    assert "**On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is" in PROSE
+    assert "parse, default" in measure["NORMALIZING"] and "skeleton" in measure["NORMALIZING"]
+    assert set(measure["NORMALIZING"]) <= set(ceilings)
+
+
+def test_states_where_a_refusal_holds_less_than_the_hub_asks() -> None:
+    assert "This port holds nothing of the text" in PROSE
+    assert "`in_value`" in README
