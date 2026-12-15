@@ -113,7 +113,9 @@ class Violation:
 
     def __repr__(self) -> str:
         rule, index, code_point = self._fields()
-        return f"Violation(rule={rule!r}, index={index!r}, code_point={code_point!r})"
+        # The character is left out: a log of a refusal is otherwise a log of the text.
+        shown = None if code_point is None else ".."
+        return f"Violation(rule={rule!r}, index={index!r}, code_point={shown!r})"
 
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError("a Violation does not change")
@@ -177,6 +179,8 @@ class IncoherentProfileError(ValueError):
             isinstance(found, Violation) for found in violations
         ):
             raise TypeError("the violations must be a tuple of Violation")
+        if not violations:
+            raise ValueError("an incoherent profile has at least one violation")
         super().__init__(violations)
         self.violations = violations
 
@@ -442,7 +446,8 @@ class IdentifierProfile:
         context of a joiner is asked of the text as it is, whatever the form.
 
         The judgement reads each character, and the host's form of a long run of marks is quadratic
-        in it, so a caller of untrusted text limits its length first.
+        in it on CPython 3.12.0, 3.13.0 and 3.14.0, so a caller of untrusted text limits its length
+        first.
 
         Raises:
             TypeError: if the text is no ``str``.

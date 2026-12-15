@@ -26,10 +26,12 @@ from ltr8.unicode_identifier import (
     is_whitespace,
     is_xid_continue,
     is_xid_start,
+    joiner_permitted,
     joining_type,
     normalize,
     script_of,
 )
+from ltr8.unicode_identifier._properties import vowel_dependent
 from tests import ucd
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -135,10 +137,7 @@ def test_the_properties_are_the_derived_file_on_a_host_of_15_0() -> None:
     }
     for name, answer in names.items():
         expected = ucd.code_points("15.0", "DerivedCoreProperties.txt", name)
-        assert {c for c in SCALARS if answer(chr(c))} == expected - {0x200C, 0x200D} or name in (
-            "XID_Continue",
-            "ID_Continue",
-        )
+        assert {c for c in SCALARS if answer(chr(c))} == expected, name
 
 
 def test_joining_types_follow_arabic_shaping() -> None:
@@ -211,3 +210,20 @@ def test_a_text_is_in_a_form_where_the_form_makes_the_same_text() -> None:
     assert not is_normalized("ASCII_CASEFOLD", "aB") and is_normalized("ASCII_CASEFOLD", "ab\u00c9")
     assert is_normalized("NONE", "A\u0301") and not is_normalized("NFC", "e\u0301")
     assert not is_normalized("NFKC_CASEFOLD", "A") and is_normalized("NFKC_CASEFOLD", "a")
+
+
+def test_vowel_dependent_is_the_file_of_18_0_for_what_the_host_assigns_and_nothing_else() -> None:
+    listed = ucd.code_points("18.0", "IndicSyllabicCategory.txt", "Vowel_Dependent")
+    answered = {c for c in SCALARS if vowel_dependent(chr(c))}
+    assigned = {c for c in listed if unicodedata.category(chr(c)) != "Cn"}
+    assert answered == assigned
+    unassigned = sorted(listed - assigned)
+    assert len(unassigned) == {"15.0": 44, "15.1": 44, "16.0": 10, "17.0": 2}[HOST]
+    # A joiner before a character that is Vowel_Dependent in 18.0 and unassigned on the host is in
+    # its context, as a host that knows only the assigned reads it.
+    for c in unassigned:
+        text = "\u0915\u094d\u200d" + chr(c)
+        assert joiner_permitted(text, 2), hex(c)
+    assert joiner_permitted("\u0b15\u0b4d\u200d\u0b53", 2) == (
+        unicodedata.category("\u0b53") == "Cn"
+    )

@@ -4,7 +4,8 @@ import copy
 import gc
 import pickle
 import traceback
-from typing import Any
+import types
+from typing import Any, get_args
 
 import pytest
 
@@ -14,6 +15,7 @@ from ltr8.unicode_identifier import (
     IdentifierParser,
     IdentifierProfile,
     IdentifierSyntaxError,
+    Normalization,
 )
 from tests.test_profile import _Forged
 
@@ -129,3 +131,93 @@ def test_an_index_is_an_int_for_every_rule() -> None:
         error = PARSER.refusal(text)
         if isinstance(error, IdentifierSyntaxError):
             assert type(error.index) is int and error.index >= 0
+
+
+_SKIPPED = (
+    type,
+    types.ModuleType,
+    types.FunctionType,
+    types.BuiltinFunctionType,
+    types.MethodType,
+    types.CodeType,
+    types.FrameType,
+    types.TracebackType,
+)
+_TEXTS = [
+    "zqxjv-zqxjv",
+    "ZQXJV\u00e9\ufb01\u0301-ZQXJV",
+    "zqxjv\u2603zqxjv",
+    "ZQXJV\u00e9" * 20 + "-",
+]
+_PIECES = ("zqxjv", "\u00e9", "\u0301", "\ufb01", "\u2603", "e\u0301")
+
+
+def _texts_reached(root: object) -> list[object]:
+    """Every str and bytes that the object refers to, whatever it is, but for a traceback."""
+    seen: set[int] = set()
+    found: list[object] = []
+    stack = [root]
+    while stack:
+        item = stack.pop()
+        if id(item) in seen or isinstance(item, _SKIPPED):
+            continue
+        seen.add(id(item))
+        if isinstance(item, str | bytes):
+            found.append(item)
+        else:
+            stack.extend(gc.get_referents(item))
+    return found
+
+
+def _holds_a_piece(item: object) -> bool:
+    if isinstance(item, bytes):
+        shown = item.decode("latin-1")
+        pieces = tuple(piece.encode().decode("latin-1") for piece in _PIECES)
+    else:
+        shown = str(item).lower()
+        pieces = tuple(piece.lower() for piece in _PIECES)
+    return any(piece in shown for piece in pieces)
+
+
+@pytest.mark.parametrize("form", get_args(Normalization))
+@pytest.mark.parametrize("text", _TEXTS)
+def test_every_refusal_of_every_form_holds_nothing_of_the_text(form: str, text: str) -> None:
+    profile = IdentifierProfile(normalization=form)  # type: ignore[arg-type]
+    parser = IdentifierParser(profile)
+    with pytest.raises(IdentifierSyntaxError) as raised:
+        parser.parse(text)
+    refusal = parser.refusal(text)
+    assert isinstance(refusal, IdentifierSyntaxError)
+    assert (refusal.rule, refusal.index, refusal.in_value) == (
+        raised.value.rule,
+        raised.value.index,
+        raised.value.in_value,
+    )
+    for error in (raised.value, refusal):
+        assert error.__cause__ is None and error.__context__ is None
+        assert not hasattr(error, "text") and not hasattr(error, "value")
+        assert not _holds_a_piece(str(error)) and not _holds_a_piece(repr(error))
+        for reached in (*_texts_reached(error), *_texts_reached(vars(error))):
+            assert not _holds_a_piece(reached), reached
+        for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+            assert not _holds_a_piece(pickle.dumps(error, protocol=protocol))
+        assert not _holds_a_piece(pickle.dumps(copy.deepcopy(error)))
+    found = profile.violation(text)
+    assert found is not None
+    assert not _holds_a_piece(found.message) and not _holds_a_piece(repr(found))
+    assert not _holds_a_piece(str(found.rule))
+    # The one character that a violation holds, by design, is its code point and nothing more.
+    for reached in _texts_reached(found):
+        assert reached is found.code_point or not _holds_a_piece(reached), reached
+    assert found.code_point is None or len(found.code_point) == 1
+
+
+@pytest.mark.parametrize("text", _TEXTS)
+def test_a_refusal_of_a_length_holds_nothing_of_the_text(text: str) -> None:
+    parser = IdentifierParser(IdentifierProfile(), min_length=len(text.encode()) + 1)
+    refusal = parser.refusal(text)
+    assert isinstance(refusal, IdentifierConstraintError)
+    assert refusal.constraint == "MIN_LENGTH"
+    for reached in _texts_reached(refusal):
+        assert not _holds_a_piece(reached), reached
+    assert not _holds_a_piece(repr(refusal)) and not _holds_a_piece(str(refusal))

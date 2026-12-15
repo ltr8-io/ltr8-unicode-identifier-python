@@ -75,8 +75,11 @@ class IdentifierParser:
 
     The length is the text's in octets of its UTF-8, and is asked before any character is read: a
     code point is one to four octets, and a lone surrogate, which UTF-8 has none for, counts
-    three. A text of any length reads in time and memory that are linear in the text, up to the
-    default maximum of 256 octets or the 2,048 that the option may raise it to.
+    three. A text reads in time and memory that are linear in it, up to the default maximum of 256
+    octets or the 2,048 that the option may raise it to, but for the host's own
+    ``unicodedata.normalize``: on CPython 3.12.0, 3.13.0 and 3.14.0 it is quadratic in a run of
+    marks, and in U+0F81, and a parser whose form normalizes takes up to 64 times as long for a
+    text 8 times as long. The length limit bounds that, and the README says what it costs.
 
     It is immutable, so it may be shared between threads. Two parsers made of the same options,
     once resolved, are equal, and equal parsers answer every text alike: ``max_length=256`` and

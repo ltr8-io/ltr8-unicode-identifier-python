@@ -1,4 +1,4 @@
-"""The tests of ltr8-datetime."""
+"""The tests of ltr8-unicode-identifier."""
 
 # A lone surrogate is made, and never written in a source file.
 LONE = chr(0xD800)

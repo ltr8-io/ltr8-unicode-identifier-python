@@ -22,7 +22,9 @@ from ltr8.unicode_identifier import (
     restricts_scripts,
     script_named,
 )
+from ltr8.unicode_identifier._unicode import _scope
 from tests import LONE
+from tests.test_profile import _Forged
 
 PAYPAL = "p\u0430ypal"
 
@@ -280,3 +282,52 @@ def test_a_script_is_named_by_its_long_or_short_name_and_none_by_another() -> No
     assert script_named("Nonesuch") is None and script_named("") is None
     with pytest.raises(TypeError):
         script_named(1)  # type: ignore[arg-type]
+
+
+def test_the_first_collision_is_found_where_it_is_met_and_the_rest_is_not_read() -> None:
+    unicode = Unicode.of("16.0")
+    read: list[object] = []
+
+    def names() -> Any:
+        for name in ("x", "paypal", "y", PAYPAL, 5, "never"):
+            read.append(name)
+            yield name
+
+    found = unicode.first_collision(names())
+    assert found is not None and (found.first, found.second) == ("paypal", PAYPAL)
+    assert read == ["x", "paypal", "y", PAYPAL]  # the 5 that would be refused is not reached
+    assert unicode.first_collision(["paypal", PAYPAL, 5]) is not None  # type: ignore[list-item]
+    with pytest.raises(TypeError):
+        unicode.first_collision(["paypal", 5, PAYPAL])  # type: ignore[list-item]
+
+
+def test_a_scope_is_made_by_its_unicode_and_a_pickle_of_one_cannot_be_forged() -> None:
+    unicode = Unicode.of("16.0")
+    for given in ((unicode,), (unicode, unicode), ("16.0",), ()):
+        with pytest.raises(TypeError, match=r"Unicode\.confusable_scope"):
+            ConfusableScope(*given)
+    scope = unicode.confusable_scope()
+    scope.add("paypal")
+    for state in ({"_kept": {"x": "y"}}, (None, {"_kept": {"x": "y"}}), "x"):
+        with pytest.raises(TypeError, match="no state"):
+            pickle.loads(pickle.dumps(_Forged(_scope, ("16.0", ("a",)), state)))
+    for arguments in (
+        ("99.0", ("a",)),
+        ("16.0", ["a"]),
+        ("16.0", (1,)),
+        (16.0, ()),
+        ("16.0", "ab"),
+    ):
+        with pytest.raises((TypeError, ValueError)):
+            pickle.loads(pickle.dumps(_Forged(_scope, arguments)))
+    remade = pickle.loads(pickle.dumps(_Forged(_scope, ("16.0", ("paypal", "other")))))
+    assert len(remade) == 2 and remade.look_alike(PAYPAL) == "paypal"
+
+
+def test_a_text_of_common_and_inherited_characters_alone_is_of_a_single_script() -> None:
+    unicode = Unicode.of("16.0")
+    for text in ("\u2603", "\u2603\u2604", "\u20ac1"):
+        assert unicode.scripts(text) == frozenset()
+        assert unicode.restriction_level(text) == "SINGLE_SCRIPT"
+    assert unicode.restriction_level("a\u2603") == "SINGLE_SCRIPT"
+    assert unicode.restriction_level("a") == "ASCII_ONLY"

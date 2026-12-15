@@ -12,7 +12,7 @@ import unicodedata
 import warnings
 from collections.abc import Iterable
 from functools import cache
-from typing import Any, Final, Self, final
+from typing import Any, Final, Self, cast, final
 
 from . import _ucd
 from ._profile import IdentifierProfile, Violation
@@ -211,10 +211,11 @@ class ConfusableScope:
         _no_subclass(cls)
 
     def __new__(cls, *args: object, **kwargs: object) -> Self:
-        if not (len(args) == 1 and not kwargs and isinstance(args[0], Unicode)):
+        made_by_unicode = len(args) == 2 and args[0] is _MAKE and isinstance(args[1], Unicode)
+        if not made_by_unicode or kwargs:
             raise TypeError("a ConfusableScope is made by Unicode.confusable_scope()")
         made = super().__new__(cls)
-        made._unicode = args[0]
+        made._unicode = cast(Unicode, args[1])
         made._kept = {}
         return made
 
@@ -253,9 +254,14 @@ class ConfusableScope:
     def __reduce__(self) -> tuple[Any, ...]:
         return _scope, (self._unicode.version, tuple(self._kept.values()))
 
+    def __setstate__(self, state: object) -> None:
+        raise TypeError("a ConfusableScope has no state to set: it is made again by its names")
+
 
 def _scope(version: UnicodeVersion, names: tuple[str, ...]) -> ConfusableScope:
     """A scope made again by adding the names it kept, as they were added."""
+    if not isinstance(names, tuple):
+        raise TypeError("the names must be a tuple of str")
     scope = Unicode.of(version).confusable_scope()
     for name in names:
         scope.add(name)
@@ -365,7 +371,7 @@ class Unicode:
 
     def confusable_scope(self) -> ConfusableScope:
         """A new, empty ``ConfusableScope`` of this version's skeletons."""
-        return ConfusableScope(self)
+        return ConfusableScope(_MAKE, self)
 
     def first_collision(self, names: Iterable[str], /) -> Collision | None:
         """
@@ -378,7 +384,7 @@ class Unicode:
         """
         if isinstance(names, str):
             raise TypeError("the names must be an iterable of str, and not one str")
-        scope = ConfusableScope(self)
+        scope = ConfusableScope(_MAKE, self)
         for name in names:
             found = scope.add(name)
             if found is not None:

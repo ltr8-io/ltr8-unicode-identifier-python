@@ -122,7 +122,8 @@ def virama(character: str) -> bool:
 
 
 def vowel_dependent(character: str) -> bool:
-    return ord(character) in _set("VOWEL_DEPENDENT")
+    """``Vowel_Dependent``, which no code point is that the host leaves unassigned."""
+    return unicodedata.category(character) != "Cn" and ord(character) in _set("VOWEL_DEPENDENT")
 
 
 @cache

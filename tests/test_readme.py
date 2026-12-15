@@ -96,14 +96,11 @@ def test_states_each_ceiling_of_the_costs_it_names() -> None:
     rows = {name.strip(): (float(time), float(memory)) for name, time, memory in stated}
     assert {k: v for k, v in rows.items() if k in ceilings} == ceilings
     assert len(ceilings) == 16
-    assert "tries 28 shapes of text at 256 bytes and at 2,048" in PROSE
-    assert "On Python 3.12.0 the host's `unicodedata.normalize` puts a run of marks" in PROSE
-    assert measure["QUADRATIC_ON_3_12_0"] == (
-        "normalize NFC",
-        "normalize NFD",
-        "normalize NFKD",
-        "skeleton",
-    )
+    shapes = len(measure["_shapes"]())
+    assert f"tries {shapes} shapes of text at 256 bytes and at 2,048 for each of 16" in PROSE
+    assert "**On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is" in PROSE
+    assert "parse, default" in measure["NORMALIZING"] and "skeleton" in measure["NORMALIZING"]
+    assert set(measure["NORMALIZING"]) <= set(ceilings)
 
 
 def test_states_where_a_refusal_holds_less_than_the_hub_asks() -> None:

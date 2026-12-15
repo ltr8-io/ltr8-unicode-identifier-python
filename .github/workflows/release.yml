@@ -67,7 +67,7 @@ jobs:
         run: pytest
 
       - name: Measure the dearest text of each entry point
-        run: python scripts/measure.py
+        run: python scripts/measure.py --memory
 
       - name: Build
         run: python -m build

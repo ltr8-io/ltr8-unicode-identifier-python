@@ -78,7 +78,7 @@ value, and where the longest identifier from an index ends.
 from ltr8.unicode_identifier import IdentifierProfile
 
 profile = IdentifierProfile(medial="-")
-profile.violation("a--b")  # Violation(rule='MEDIAL_AFTER_MEDIAL', index=2, code_point='-')
+profile.violation("a--b")  # Violation(rule='MEDIAL_AFTER_MEDIAL', index=2, code_point='..')
 profile.violation("a\u0301")  # Violation(rule='NOT_NORMALIZED', index=None, code_point=None)
 profile.identifier_end("ab-c-", 0)  # 4
 ```
@@ -202,9 +202,11 @@ What turns on Unicode follows the host. The properties of a character, the four 
 
 What UTS #39 gives a version of its own is asked of a `Unicode`: `Unicode.of("16.0")` forces a
 version from 15.0 to 18.0, `Unicode.runtime()` is the host's, and `Unicode.latest()` is 18.0.
-Forcing changes UTS #39's tables and the rules that read them, and nothing else. A host that carries
-a version of Unicode this library does not is judged by the one below it, with one `RuntimeWarning`.
-Two hosts of different versions may part on a character assigned between them.
+Forcing changes UTS #39's tables and the rules that read them, and nothing else. Only
+`Unicode.runtime()` picks a version below the host's, where the host carries one that this library
+does not, and it warns once, with a `RuntimeWarning`. The properties, the forms and the parser stay
+the host's: they ask `unicodedata`, whatever it carries. Two hosts of different versions may part
+on a character assigned between them.
 
 On Python 3.12, U+200C and U+200D are no `XID_Continue`, so a text of one in a profile built on it
 is refused as `NOT_IDENTIFIER_CHARACTER`, where a host of 15.1 or later reads it by its context. The
@@ -228,40 +230,52 @@ value, or any of the text, is the owner's to settle, and the hub's issues say ho
 
 ## What it costs
 
-`scripts/measure.py` tries 28 shapes of text at 256 bytes and at 2,048 for each entry point, and
-asserts the figures below. They are the ceilings, as multiples: of the time that the default parser
-takes to read a text of `a` of the same length, and of the text's bytes in peak memory by
-`tracemalloc`. The dearest texts are U+FDFA under `NFKC`, which is 18 characters each, a run of
-U+1D160 under `NFC`, and a joiner among marks. Time grows with the length no faster than
-linearly, with one exception that is the host's.
+`scripts/measure.py` tries 36 shapes of text at 256 bytes and at 2,048 for each of 16 entry points,
+and prints the dearest of each. Memory is the same on every run, and the tests hold it to the
+ceilings below: the peak that a call allocates, by `tracemalloc`, as a multiple of the text's bytes.
+Time is a clock's, so no test and no CI step holds it. The script, run by hand, states it as a
+multiple of the time that the default parser takes to read a text of `a` of the same length, and
+fails where a call takes more than three times the ceiling, which is the slack for a busy machine.
+The dearest texts are U+FDFA under `NFKC`, which is 18 characters each, a run of U+1D160 or of
+U+16127 under `NFC` (the dearest on 3.15), a text of `a` and two blocks of marks, and a joiner among
+letters or marks. It tries marks of the classes that sort, and the characters that compose
+backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
 
 | Entry point | Time, at most | Memory, at most |
 |---|---|---|
-| normalize NFC | 8 | 10 |
-| normalize NFD | 8 | 12 |
-| normalize NFKC | 6 | 40 |
-| normalize NFKD | 8 | 40 |
-| normalize NFKC_CASEFOLD | 6 | 20 |
+| normalize NFC | 4 | 10 |
+| normalize NFD | 4 | 12 |
+| normalize NFKC | 4 | 40 |
+| normalize NFKD | 4 | 40 |
+| normalize NFKC_CASEFOLD | 4 | 20 |
 | parse, default | 8 | 10 |
 | parse, NFKC_CASEFOLD | 8 | 20 |
 | parse, NFKC | 8 | 40 |
-| parse, ID and NFD | 8 | 12 |
-| violation | 8 | 10 |
+| parse, ID and NFD | 12 | 12 |
+| violation | 10 | 10 |
 | identifier_end | 6 | 2 |
 | skeleton | 24 | 28 |
-| restriction_level | 4 | 24 |
+| restriction_level | 2 | 24 |
 | restricted_character | 4 | 4 |
-| scripts | 4 | 16 |
+| scripts | 2 | 16 |
 | joiner_permitted | 6 | 10 |
 
-**On Python 3.12.0 the host's `unicodedata.normalize` puts a run of marks in order in quadratic
-time.** A text of 2,048 bytes of U+0345, U+0301, U+0316 and U+0323 in turn takes `skeleton` 1.4 ms
-on the writer's machine and 6.4 ms on the CI runner, which is 6 and 14 times what the default parser
-takes to read a plain text of that length, and 44 and 51 times what the text of 256 bytes takes. The
-library adds no limit of its own, and the length limit bounds the cost. Python 3.12.16, 3.13, 3.14
-and 3.15 are linear. `scripts/measure.py` allows the four calls that form a text by the host,
-`normalize` to `NFC`, `NFD` and `NFKD`, and `skeleton`, 128 times for 8 times the length, and every
-other call 24 times.
+The script also holds the growth of each shape with itself, from 256 bytes to 2,048, to 24, where a
+call that is linear grows 8.
+
+**On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is quadratic.** It is so
+in a run of marks of different classes, which it puts in order, and in U+0F81. A text of `a` and
+two runs of 1,023 marks, U+0345 and then U+0316, takes `normalize` to `NFD` 511 microseconds,
+about 2.3 times what the default parser takes to read 2,048 bytes of `a`, and grows 60 to 87 times
+for 8 times the text. A run of marks of the four classes in turn (U+0345, U+0301, U+0316, U+0323)
+costs about 0.7 of that, so two blocks are the dearer. It is every call that normalizes that
+suffers, and not `normalize` to `NFC`, `NFD` and `NFKD` alone: `NFKC`, `NFKC_CASEFOLD`, `skeleton`,
+and each parser whose form normalizes, the default `NFC` too. `skeleton` of two blocks takes 2.1 ms
+on 3.12.0, 9.6 times the default parser's read, and the CI's runner has taken 14 times for the
+other pattern. Python 3.12.16, 3.13.18, 3.14.11 and 3.15.3 are linear. The library adds no limit of
+its own, and the length limit bounds the cost. The script finds such a host by timing
+`unicodedata.normalize` alone, and allows the calls that normalize 128 times for 8 times the length
+there, and 24 times elsewhere.
 
 A value that is kept holds no more than its size: a part of a larger text is copied once, and the
 larger text is not kept. A `ConfusableScope` holds each name once with its skeleton.
@@ -274,8 +288,11 @@ scripts/fetch-references.sh
 ruff check && ruff format --check && mypy
 python scripts/generate_tables.py --check
 pytest
-python scripts/measure.py
+python scripts/measure.py --memory
 ```
+
+The tests and CI hold memory alone, which is the same on every run. `python scripts/measure.py`,
+run by hand, holds time as well, and a clock decides nothing else.
 
 `scripts/fetch-references.sh` takes the hub's data and cases at its pinned commit into
 `.references/`, which is not committed. `scripts/generate_tables.py` writes the tables of the

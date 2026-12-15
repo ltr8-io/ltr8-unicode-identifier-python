@@ -229,3 +229,18 @@ def test_a_joiner_in_a_value_is_judged_by_its_context() -> None:
     else:
         assert (refusal.rule, refusal.index) == ("JOINER_OUT_OF_CONTEXT", 1)
         assert parser.parse(arabic) == arabic
+
+
+def test_a_parser_with_a_least_length_keeps_it_through_a_pickle_and_a_copy() -> None:
+    parser = IdentifierParser(IdentifierProfile(medial="-"), min_length=3, max_length=100)
+    assert (parser.min_length, parser.max_length) == (3, 100)
+    assert parser != IdentifierParser(IdentifierProfile(medial="-"), max_length=100)
+    assert "min_length=3" in repr(parser) and "max_length=100" in repr(parser)
+    for remade in (pickle.loads(pickle.dumps(parser)), copy.copy(parser), copy.deepcopy(parser)):
+        assert remade == parser and hash(remade) == hash(parser) and repr(remade) == repr(parser)
+        assert (remade.min_length, remade.max_length) == (3, 100)
+        assert remade.profile == parser.profile
+        refused = remade.refusal("ab")
+        assert isinstance(refused, IdentifierConstraintError)
+        assert (refused.constraint, refused.limit) == ("MIN_LENGTH", 3)
+        assert remade.refusal("a" * 101) is not None and remade.is_valid("abc")

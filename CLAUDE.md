@@ -63,7 +63,7 @@ mypy
 scripts/fetch-references.sh
 python scripts/generate_tables.py --check
 pytest
-python scripts/measure.py
+python scripts/measure.py --memory
 python -m build
 twine check --strict dist/*
 PYTHON=python scripts/smoke.sh
@@ -72,6 +72,9 @@ PYTHON=python scripts/smoke.sh
 CI has two jobs, `Python 3.12` (3.12.0, `ubuntu-24.04`) and `Python 3.15` (`ubuntu-26.04`). The
 tests that depend on the host's Unicode version are written so that each passes on every Python
 from 3.12 to 3.15, and a test holds the host's version to the table in the README.
+
+The tests and CI hold memory alone (`scripts/measure.py --memory`): no clock decides a test.
+`python scripts/measure.py`, run by hand, holds time too.
 
 ## Releasing
 

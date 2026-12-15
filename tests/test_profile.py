@@ -12,6 +12,8 @@ from ltr8.unicode_identifier import (
     IncoherentProfileError,
     Violation,
 )
+from ltr8.unicode_identifier._profile import _WITH_INDEX, _WITHOUT_CODE_POINT, _violation
+from ltr8.unicode_identifier._types import RULES
 from tests import LONE
 from tests.test_conformance_suite import HOST_IS_15_0
 
@@ -144,11 +146,11 @@ def test_a_profile_pickles_and_copies_by_its_constructor() -> None:
 class _Forged:
     """An object whose pickle calls the library's remaking function with the arguments given."""
 
-    def __init__(self, remake: Any, arguments: tuple[Any, ...]) -> None:
-        self.remake, self.arguments = remake, arguments
+    def __init__(self, remake: Any, arguments: tuple[Any, ...], *state: Any) -> None:
+        self.remake, self.arguments, self.state = remake, arguments, state
 
     def __reduce__(self) -> tuple[Any, ...]:
-        return self.remake, self.arguments
+        return (self.remake, self.arguments, *self.state)
 
 
 @pytest.mark.parametrize(
@@ -248,3 +250,66 @@ def test_an_option_given_as_an_int_subclass_is_held_as_the_int() -> None:
     assert parser == IdentifierParser(IdentifierProfile(), max_length=10)
     profile = IdentifierProfile()
     assert profile.identifier_end("abc", Wide(1)) == 3
+
+
+def _rule_fits(rule: str) -> tuple[bool, bool]:
+    """Whether a violation of the rule has an index, and a code point."""
+    return rule in _WITH_INDEX, rule not in _WITHOUT_CODE_POINT
+
+
+def test_a_violation_pickled_by_hand_must_fit_its_rule_in_its_index_and_its_code_point() -> None:
+    assert len(RULES) == 11
+    for rule in RULES:
+        has_index, has_code_point = _rule_fits(rule)
+        for index in (None, 0, 3):
+            for code_point in (None, "a"):
+                forged = pickle.dumps(_Forged(_violation, (rule, index, code_point)))
+                fits = (index is not None) == has_index and (
+                    code_point is not None
+                ) == has_code_point
+                if fits:
+                    made = pickle.loads(forged)
+                    assert (made.rule, made.index, made.code_point) == (rule, index, code_point)
+                else:
+                    with pytest.raises(ValueError, match="rule"):
+                        pickle.loads(forged)
+    for rule in RULES:
+        has_index, _ = _rule_fits(rule)
+        with pytest.raises(ValueError, match="index"):
+            pickle.loads(pickle.dumps(_Forged(_violation, (rule, -1 if has_index else 1, None))))
+
+
+def test_an_incoherent_profile_error_holds_at_least_one_violation() -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        IncoherentProfileError(())
+    with pytest.raises(TypeError):
+        IncoherentProfileError([])  # type: ignore[arg-type]
+    with pytest.raises(IncoherentProfileError) as raised:
+        IdentifierProfile(start_base="NONE")
+    assert raised.value.violations
+
+
+def test_the_repr_of_a_violation_shows_no_character_of_the_text() -> None:
+    found = IdentifierProfile(medial="-").violation("a--b")
+    assert found is not None and found.code_point == "-"
+    assert repr(found) == "Violation(rule='MEDIAL_AFTER_MEDIAL', index=2, code_point='..')"
+    empty = IdentifierProfile().violation("a\u0301")
+    assert empty is not None
+    assert repr(empty) == "Violation(rule='NOT_NORMALIZED', index=None, code_point=None)"
+    secret = IdentifierProfile().violation("ab\u2603")
+    assert secret is not None and secret.code_point == "\u2603"
+    assert "\u2603" not in repr(secret) and "\u2603" not in secret.message
+
+
+def test_the_violations_of_a_profile_come_in_the_order_the_hub_states() -> None:
+    with pytest.raises(IncoherentProfileError) as raised:
+        IdentifierProfile(
+            start_base="NONE", medial="a\u200b", start_add="\u00ad", continue_add="\u200c"
+        )
+    found = [(v.rule, v.index, v.code_point) for v in raised.value.violations]
+    assert found == [
+        ("MEDIAL_ALSO_START_OR_CONTINUE", None, "a"),
+        ("INVISIBLE_ADDITION", None, "\u00ad"),
+        ("INVISIBLE_ADDITION", None, "\u200c"),
+        ("INVISIBLE_ADDITION", None, "\u200b"),
+    ]

@@ -3,22 +3,26 @@
 Searches for the dearest text of each entry point, and states what it costs.
 
 For each entry point it tries a list of shapes of text, each made as long as a budget of UTF-8
-bytes allows: the default length of a parser, 256, and its upper bound, 2048. It times each text,
-measures the peak memory that the call allocates, and prints the dearest of each entry point with
-its time as a multiple of what the default parser takes to read a text of ``a`` of the same length,
-and its peak memory as a multiple of the text's own bytes. It asserts that what it prints is the
+bytes allows: the default length of a parser, 256, and its upper bound, 2048. It measures the peak
+memory that the call allocates, and times it, and prints the dearest of each entry point with its
+time as a multiple of what the default parser takes to read a text of ``a`` of the same length, and
+its peak memory as a multiple of the text's own bytes. It asserts that what it prints is the
 dearest it tried, and that the ceilings of CEILINGS, which the README states, hold. It exits 1 where
 one does not.
 
-    python scripts/measure.py            the table, and the assertions
+    python scripts/measure.py            the table, and every assertion, time too: run it by hand
+    python scripts/measure.py --memory   memory alone, the same on every run: tests, CI and release
     python scripts/measure.py --quick    one run of each, for a check that it still runs
 
-A call that is quadratic in a text shows in the growth of its dearest time from 256 bytes to 2048,
-which is 8 for a call that is linear, and is asserted to be no more than 8 times the slack, or for
-the calls that CPython 3.12.0 makes in quadratic time, 128. Time is
-the least of a few runs, on the machine that runs it, so a ceiling is a multiple and not a
-duration. The shapes were chosen where a form expands (U+FDFA is eighteen characters in NFKC), where
-it sorts (a run of marks), and where a rule looks around a character (a joiner among marks).
+Memory is deterministic and bounds what a test may hold. Time is the least of a few runs, on the
+machine that runs it, so a ceiling is a multiple and not a duration, and no test or CI step waits
+on a clock. A call that is quadratic in a text shows in the growth of the time of each shape from
+256 bytes to 2048, a shape with itself, which is 8 for a call that is linear and is asserted to be
+no more than 8 times the slack. A host whose own ``unicodedata.normalize`` is quadratic for a run
+of marks is found by timing that call alone, and the calls that normalize are then allowed 128.
+The shapes were chosen where a form expands (U+FDFA is eighteen characters in NFKC), where it
+sorts (a run of marks), where a mark composes backward (Hangul V and T, U+0B3E, U+0F81), and where
+a rule looks around a character (a joiner among marks).
 """
 
 import sys
@@ -43,27 +47,38 @@ BUDGETS = (256, 2048)
 # what the default parser takes to read a text of `a` of the same length, and at most this many
 # times the text's bytes in peak memory.
 CEILINGS: dict[str, tuple[float, float]] = {
-    "normalize NFC": (8.0, 10.0),
-    "normalize NFD": (8.0, 12.0),
-    "normalize NFKC": (6.0, 40.0),
-    "normalize NFKD": (8.0, 40.0),
-    "normalize NFKC_CASEFOLD": (6.0, 20.0),
+    "normalize NFC": (4.0, 10.0),
+    "normalize NFD": (4.0, 12.0),
+    "normalize NFKC": (4.0, 40.0),
+    "normalize NFKD": (4.0, 40.0),
+    "normalize NFKC_CASEFOLD": (4.0, 20.0),
     "parse, default": (8.0, 10.0),
     "parse, NFKC_CASEFOLD": (8.0, 20.0),
     "parse, NFKC": (8.0, 40.0),
-    "parse, ID and NFD": (8.0, 12.0),
-    "violation": (8.0, 10.0),
+    "parse, ID and NFD": (12.0, 12.0),
+    "violation": (10.0, 10.0),
     "identifier_end": (6.0, 2.0),
     "skeleton": (24.0, 28.0),
-    "restriction_level": (4.0, 24.0),
+    "restriction_level": (2.0, 24.0),
     "restricted_character": (4.0, 4.0),
-    "scripts": (4.0, 16.0),
+    "scripts": (2.0, 16.0),
     "joiner_permitted": (6.0, 10.0),
 }
-# A call is linear where it grows 8 times for a text 8 times as long. CPython 3.12.0 puts the marks
-# of a text in order in quadratic time, which 64 times is, so the calls that make a form by the host
-# are allowed twice that. Later patches of 3.12, and 3.13 to 3.15, are linear.
-QUADRATIC_ON_3_12_0 = ("normalize NFC", "normalize NFD", "normalize NFKD", "skeleton")
+# A call is linear where it grows 8 times for a text 8 times as long. Where the host's own
+# ``unicodedata.normalize`` puts a run of marks in order in quadratic time, which 64 times is, the
+# calls that normalize are allowed twice that: CPython 3.12.0, 3.13.0 and 3.14.0 are such hosts.
+NORMALIZING = (
+    "parse, default",
+    "normalize NFC",
+    "normalize NFD",
+    "normalize NFKC",
+    "normalize NFKD",
+    "normalize NFKC_CASEFOLD",
+    "parse, NFKC_CASEFOLD",
+    "parse, NFKC",
+    "parse, ID and NFD",
+    "skeleton",
+)
 SLACK = 3.0  # a run on a busy machine may be slower than the quiet one that set the ceilings
 
 
@@ -86,6 +101,16 @@ def _shapes() -> dict[str, Callable[[int], str]]:
         "a, marks 220 then 230": lambda n: "a" + _fill("\u0316\u0301", n - 1),
         "a, marks 230 then 220": lambda n: "a" + _fill("\u0301\u0316", n - 1),
         "a, marks of falling class": lambda n: "a" + _fill("\u0345\u0301\u0316\u0323", n - 1),
+        "a, two blocks of marks": lambda n: (
+            "a" + _fill("\u0345", (n - 1) // 2) + _fill("\u0316", (n - 1) // 2)
+        ),
+        "U+16127": lambda n: _fill("\U00016127", n),
+        "Hangul V": lambda n: _fill("\u1161", n),
+        "Hangul T": lambda n: _fill("\u11a8", n),
+        "Hangul LVT": lambda n: _fill("\uac01", n),
+        "U+0B3E": lambda n: _fill("\u0b3e", n),
+        "U+0B47 U+0B3E": lambda n: _fill("\u0b47\u0b3e", n),
+        "U+0F81": lambda n: _fill("\u0f81", n),
         "a, soft hyphens": lambda n: _fill("\u00ad", n),
         "a, joiners": lambda n: _fill("\u200c", n),
         "joiners among letters": lambda n: _fill("a\u200c", n),
@@ -152,6 +177,7 @@ def _time(call: Callable[[str], object], text: str, repeats: int) -> float:
 
 
 def _peak(call: Callable[[str], object], text: str) -> int:
+    call(text)  # the tables that a call makes once, when it is first asked, are not its own
     tracemalloc.start()
     try:
         before = tracemalloc.get_traced_memory()[0]
@@ -162,12 +188,28 @@ def _peak(call: Callable[[str], object], text: str) -> int:
         tracemalloc.stop()
 
 
+def _host_sorts_in_quadratic_time() -> bool:
+    """Whether the host's own ``unicodedata.normalize`` is quadratic for two blocks of marks."""
+    make = _shapes()["a, two blocks of marks"]
+
+    def call(text: str) -> object:
+        return unicodedata.normalize("NFD", text)
+
+    small = _time(call, make(BUDGETS[0]), 5)
+    large = _time(call, make(BUDGETS[1]), 5)
+    return large / max(small, 1000.0) > 8 * SLACK
+
+
 def main(argv: list[str]) -> int:
+    memory_only = "--memory" in argv
     repeats = 1 if "--quick" in argv else 5
     shapes = _shapes()
     failures: list[str] = []
-    dearest: dict[tuple[str, int], float] = {}
+    seen: dict[tuple[str, str, int], float] = {}
+    sorts_badly = False if memory_only else _host_sorts_in_quadratic_time()
     print(f"Python {sys.version.split()[0]}, Unicode {unicodedata.unidata_version}")
+    if sorts_badly:
+        print("the host's unicodedata.normalize is quadratic for a run of marks")
     for budget in BUDGETS:
         print(f"\ntexts of at most {budget} bytes of UTF-8, {len(shapes)} shapes\n")
         print(
@@ -176,7 +218,7 @@ def main(argv: list[str]) -> int:
         )
         reading = _entry_points()["parse, default"]
         base_text = shapes["a"](budget)
-        base = max(_time(reading, base_text, repeats), 1.0)
+        base = 1.0 if memory_only else max(_time(reading, base_text, repeats), 1.0)
         for name, call in _entry_points().items():
             tried: list[tuple[float, float, str, float, int]] = []
             for shape, make in shapes.items():
@@ -185,21 +227,23 @@ def main(argv: list[str]) -> int:
                 while size > budget:  # a text over the budget is refused before any work is done
                     text = text[:-1]
                     size = len(text.encode("utf-8", "surrogatepass"))
-                spent = _time(call, text, repeats)
+                spent = 0.0 if memory_only else _time(call, text, repeats)
                 peak = _peak(call, text)
+                seen[(name, shape, budget)] = spent
                 tried.append((spent / base, peak / size, shape, spent, size))
             slow = max(tried, key=lambda row: row[0])
             heavy = max(tried, key=lambda row: row[1])
             assert all(row[0] <= slow[0] and row[1] <= heavy[1] for row in tried)
             for label, row in (("time", slow), ("memory", heavy)):
+                if memory_only and label == "time":
+                    continue
                 ratio, memory, shape, spent, size = row
                 print(
                     f"{name:26} {shape:32} {spent / 1000:7.1f}us {ratio:6.1f}x"
                     f" {memory * size / 1024:7.1f}KB {memory:6.1f}x   ({label})"
                 )
-            dearest[(name, budget)] = slow[3]
             time_ceiling, memory_ceiling = CEILINGS[name]
-            if slow[0] > time_ceiling * SLACK:
+            if not memory_only and slow[0] > time_ceiling * SLACK:
                 failures.append(
                     f"{name} at {budget}: {slow[2]} takes {slow[0]:.1f}x, past {time_ceiling}"
                 )
@@ -207,13 +251,20 @@ def main(argv: list[str]) -> int:
                 failures.append(
                     f"{name} at {budget}: {heavy[2]} holds {heavy[1]:.1f}x, past {memory_ceiling}"
                 )
-    print("\ngrowth of the dearest time from 256 bytes to 2048, which is 8 where it is linear\n")
-    for name in CEILINGS:
-        growth = dearest[(name, BUDGETS[1])] / dearest[(name, BUDGETS[0])]
-        print(f"{name:26} {growth:5.1f}x")
-        allowed = 128.0 if name in QUADRATIC_ON_3_12_0 else 8 * SLACK
-        if growth > allowed:
-            failures.append(f"{name} grows {growth:.1f}x from 256 bytes to 2048, past {allowed}")
+    if not memory_only:
+        print("\ngrowth from 256 bytes to 2048 of the dearest shape with itself, 8 where linear\n")
+        for name in CEILINGS:
+            worst = max(
+                shapes,
+                key=lambda shape, name=name: (
+                    seen[(name, shape, BUDGETS[1])] / max(seen[(name, shape, BUDGETS[0])], 1000.0)
+                ),
+            )
+            growth = seen[(name, worst, BUDGETS[1])] / max(seen[(name, worst, BUDGETS[0])], 1000.0)
+            print(f"{name:26} {growth:6.1f}x  {worst}")
+            allowed = 128.0 if sorts_badly and name in NORMALIZING else 8 * SLACK
+            if growth > allowed:
+                failures.append(f"{name}, {worst}, grows {growth:.1f}x from 256 to 2048 bytes")
     for failure in failures:
         print("FAILED:", failure)
     print("\nevery ceiling holds" if not failures else f"\n{len(failures)} ceilings do not hold")

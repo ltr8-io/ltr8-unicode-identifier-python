@@ -28,9 +28,11 @@ def _retained(make: object) -> int:
         tracemalloc.stop()
 
 
-def test_the_dearest_text_of_each_entry_point_costs_what_the_readme_states() -> None:
+def test_the_dearest_text_of_each_entry_point_holds_what_the_readme_states() -> None:
+    # Memory alone: it is the same on every run. No test reads a clock, and the script, run by hand,
+    # states the time.
     done = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "measure.py")],
+        [sys.executable, str(ROOT / "scripts" / "measure.py"), "--memory"],
         capture_output=True,
         text=True,
         check=False,

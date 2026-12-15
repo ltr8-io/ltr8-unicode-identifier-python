@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "ltr8-unicode-identifier"
 version = "0.0.0.dev0"
-description = "Unicode identifiers (UAX #31), normalization forms (UAX #15) and confusables and restriction levels (UTS #39)."
+description = "Unicode identifiers (UAX #31), forms (UAX #15), confusables and levels (UTS #39)."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"

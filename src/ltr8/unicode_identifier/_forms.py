@@ -74,7 +74,8 @@ def normalize(form: Normalization, text: str, /) -> str:
 
     The seven forms are ``'NONE'``, ``'NFC'``, ``'NFD'``, ``'NFKC'``, ``'NFKD'``,
     ``'NFKC_CASEFOLD'`` and ``'ASCII_CASEFOLD'``. A text that is in the form is answered as it is.
-    The host's forms put marks in order by a sort that is quadratic in a run of them, and the
+    The host's own ``unicodedata.normalize`` is quadratic in a run of marks, and in U+0F81, on
+    CPython 3.12.0, 3.13.0 and 3.14.0, and linear on 3.12.16, 3.15.3 and the others measured. The
     library adds no limit of its own.
 
     Raises:
