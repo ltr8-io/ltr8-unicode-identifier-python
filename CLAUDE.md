@@ -147,5 +147,6 @@ Each is easy to break silently; the test that holds it is named.
 - **The surface is these names**, and every hint of it resolves.
   `test_the_surface_is_exactly_these_names`, `test_every_hint_of_the_surface_resolves`.
 - **The README's examples run and answer as they say.** `test_the_examples_answer_as_written`.
-- **A host the library does not carry is judged by the version below it, with one warning.**
+- **Only `Unicode.runtime()` picks the version below a host the library does not carry, and warns
+  once.** The properties and the forms stay the host's.
   `test_a_host_the_library_does_not_carry_is_judged_by_the_version_below_once`.

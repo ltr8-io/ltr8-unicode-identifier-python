@@ -32,6 +32,7 @@ from ltr8.unicode_identifier import (
     script_of,
 )
 from ltr8.unicode_identifier._properties import vowel_dependent
+from ltr8.unicode_identifier._unicode import _tables
 from tests import ucd
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -218,7 +219,8 @@ def test_vowel_dependent_is_the_file_of_18_0_for_what_the_host_assigns_and_nothi
     assigned = {c for c in listed if unicodedata.category(chr(c)) != "Cn"}
     assert answered == assigned
     unassigned = sorted(listed - assigned)
-    assert len(unassigned) == {"15.0": 44, "15.1": 44, "16.0": 10, "17.0": 2}[HOST]
+    # A host of 18.0 or later leaves none of them unassigned.
+    assert len(unassigned) == {"15.0": 44, "15.1": 44, "16.0": 10, "17.0": 2}.get(HOST, 0)
     # A joiner before a character that is Vowel_Dependent in 18.0 and unassigned on the host is in
     # its context, as a host that knows only the assigned reads it.
     for c in unassigned:
@@ -227,3 +229,20 @@ def test_vowel_dependent_is_the_file_of_18_0_for_what_the_host_assigns_and_nothi
     assert joiner_permitted("\u0b15\u0b4d\u200d\u0b53", 2) == (
         unicodedata.category("\u0b53") == "Cn"
     )
+
+
+def test_no_script_extensions_set_empties_when_narrowed_to_a_carried_host_below_its_version() -> (
+    None
+):
+    """Where one does, ``Unicode.script_extensions`` would answer the script alone, not the file."""
+    scripts: dict[int, str] = {}
+    for first, last, fields in ucd.lines("18.0", "Scripts.txt"):
+        for c in range(first, last + 1):
+            scripts[c] = fields[0]
+    versions = list(UNICODE_VERSIONS)
+    for host in versions:
+        unassigned = ucd.code_points(host, "DerivedGeneralCategory.txt", "Cn")
+        present = {name for c, name in scripts.items() if c not in unassigned}
+        for version in versions[versions.index(host) + 1 :]:
+            for c, listed in _tables(version).extensions.items():
+                assert present.intersection(listed), (hex(c), version, host)

@@ -270,12 +270,13 @@ about 2.3 times what the default parser takes to read 2,048 bytes of `a`, and gr
 for 8 times the text. A run of marks of the four classes in turn (U+0345, U+0301, U+0316, U+0323)
 costs about 0.7 of that, so two blocks are the dearer. It is every call that normalizes that
 suffers, and not `normalize` to `NFC`, `NFD` and `NFKD` alone: `NFKC`, `NFKC_CASEFOLD`, `skeleton`,
-and each parser whose form normalizes, the default `NFC` too. `skeleton` of two blocks takes 2.1 ms
-on 3.12.0, 9.6 times the default parser's read, and the CI's runner has taken 14 times for the
-other pattern. Python 3.12.16, 3.13.18, 3.14.11 and 3.15.3 are linear. The library adds no limit of
-its own, and the length limit bounds the cost. The script finds such a host by timing
-`unicodedata.normalize` alone, and allows the calls that normalize 128 times for 8 times the length
-there, and 24 times elsewhere.
+and each parser whose form normalizes, the default `NFC` too. `skeleton` of two blocks takes 1.05 ms
+on 3.12.0 for one call, 4.8 times the default parser's read. The script times two calls, the
+host's version and 15.0, which is 2.1 ms and 9.6 times. The CI's runner has taken 14 times, of two
+calls, for the other pattern. Python 3.12.16, 3.13.18, 3.14.11 and 3.15.3 are linear. The library
+adds no limit of its own, and the length limit bounds the cost. The script finds such a host by
+timing `unicodedata.normalize` alone, and allows the calls that normalize 128 times for 8 times the
+length there, and 24 times elsewhere.
 
 A value that is kept holds no more than its size: a part of a larger text is copied once, and the
 larger text is not kept. A `ConfusableScope` holds each name once with its skeleton.

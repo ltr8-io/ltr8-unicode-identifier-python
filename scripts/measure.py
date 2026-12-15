@@ -212,10 +212,13 @@ def main(argv: list[str]) -> int:
         print("the host's unicodedata.normalize is quadratic for a run of marks")
     for budget in BUDGETS:
         print(f"\ntexts of at most {budget} bytes of UTF-8, {len(shapes)} shapes\n")
-        print(
-            f"{'entry point':26} {'dearest text':32} {'time':>9} {'x read':>7}"
-            f" {'memory':>9} {'x text':>7}"
-        )
+        if memory_only:
+            print(f"{'entry point':26} {'dearest text':32} {'memory':>9} {'x text':>7}")
+        else:
+            print(
+                f"{'entry point':26} {'dearest text':32} {'time':>9} {'x read':>7}"
+                f" {'memory':>9} {'x text':>7}"
+            )
         reading = _entry_points()["parse, default"]
         base_text = shapes["a"](budget)
         base = 1.0 if memory_only else max(_time(reading, base_text, repeats), 1.0)
@@ -238,6 +241,9 @@ def main(argv: list[str]) -> int:
                 if memory_only and label == "time":
                     continue
                 ratio, memory, shape, spent, size = row
+                if memory_only:
+                    print(f"{name:26} {shape:32} {memory * size / 1024:7.1f}KB {memory:6.1f}x")
+                    continue
                 print(
                     f"{name:26} {shape:32} {spent / 1000:7.1f}us {ratio:6.1f}x"
                     f" {memory * size / 1024:7.1f}KB {memory:6.1f}x   ({label})"
