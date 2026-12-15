@@ -7,6 +7,7 @@ Normalization: TypeAlias = Literal[
     "NONE", "NFC", "NFD", "NFKC", "NFKD", "NFKC_CASEFOLD", "ASCII_CASEFOLD"
 ]
 Base: TypeAlias = Literal["XID", "ID", "ASCII", "NONE"]
+# A minor version may add a rule; a caller that matches every rule keeps a default arm.
 Rule: TypeAlias = Literal[
     "EMPTY",
     "NOT_NORMALIZED",
@@ -36,6 +37,7 @@ RestrictionLevel: TypeAlias = Literal[
     "MINIMALLY_RESTRICTIVE",
     "UNRESTRICTED",
 ]
+# A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 Constraint: TypeAlias = Literal["MIN_LENGTH", "MAX_LENGTH"]
 
 UNICODE_VERSIONS: tuple[UnicodeVersion, ...] = get_args(UnicodeVersion)
