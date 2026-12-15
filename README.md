@@ -140,7 +140,7 @@ joiner_permitted("a\u200cb", 1)  # False
 | `is_xid_start`, `is_xid_continue`, `is_id_start`, `is_id_continue`, `is_default_ignorable`, `is_whitespace`, `is_pattern_whitespace`, `is_virama`, `joining_type`, `script_of`, `script_named` | The properties of one character |
 | `joiner_permitted` | Whether a U+200C or U+200D stands where UTS #39 permits it |
 | `restricts_scripts`, `restricts_characters` | What a restriction level asks |
-| `UnicodeVersion`, `Normalization`, `Base`, `Rule`, `Constraint`, `JoiningType`, `RestrictionLevel`, `UNICODE_VERSIONS`, `RESTRICTION_LEVELS`, `ZWNJ`, `ZWJ` | The names and constants |
+| `UnicodeVersion`, `Normalization`, `Base`, `Rule`, `Constraint`, `JoiningType`, `RestrictionLevel`, `UNICODE_VERSIONS`, `RESTRICTION_LEVELS`, `ZWNJ`, `ZWJ` | The names and constants. A minor version may add a rule or a constraint; a caller that matches every one keeps a default arm |
 
 The text is positional only. Every option is by keyword. A name of a type is a `Literal` of the
 words the library takes, so a type checker catches a form that is spelled wrong.
