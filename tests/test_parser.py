@@ -61,6 +61,10 @@ def test_it_reads_a_range_and_an_index_is_into_the_whole_text() -> None:
     assert DEFAULT.parse("abc", 1) == "bc" and DEFAULT.parse("abc", 0, 2) == "ab"
     assert DEFAULT.parse("abc", 1, sys.maxsize) == "bc"
     assert DEFAULT.parse("abc", 2, 1 << 70) == "c"
+    # A position below 0 is 0, as it is in ``re``, and an end below 0 is an empty text.
+    assert DEFAULT.parse("abc", -1) == "abc" and DEFAULT.parse("abc", -9, 2) == "ab"
+    empty = DEFAULT.refusal("abc", 0, -1)
+    assert isinstance(empty, IdentifierSyntaxError) and (empty.rule, empty.index) == ("EMPTY", 0)
     assert DEFAULT.refusal("ab", 0, 0) is not None and DEFAULT.refusal("ab", 5, 9) is not None
 
 

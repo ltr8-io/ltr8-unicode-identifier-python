@@ -232,7 +232,8 @@ value, or any of the text, is the owner's to settle, and the hub's issues say ho
 asserts the figures below. They are the ceilings, as multiples: of the time that the default parser
 takes to read a text of `a` of the same length, and of the text's bytes in peak memory by
 `tracemalloc`. The dearest texts are U+FDFA under `NFKC`, which is 18 characters each, a run of
-U+1D160 under `NFC`, and a joiner among marks. Time grows with the length no faster than linearly.
+U+1D160 under `NFC`, and a joiner among marks. Time grows with the length no faster than
+linearly, with one exception that is the host's.
 
 | Entry point | Time, at most | Memory, at most |
 |---|---|---|
@@ -252,6 +253,15 @@ U+1D160 under `NFC`, and a joiner among marks. Time grows with the length no fas
 | restricted_character | 4 | 4 |
 | scripts | 4 | 16 |
 | joiner_permitted | 6 | 10 |
+
+**On Python 3.12.0 the host's `unicodedata.normalize` puts a run of marks in order in quadratic
+time.** A text of 2,048 bytes of U+0345, U+0301, U+0316 and U+0323 in turn takes `skeleton` 1.4 ms
+on the writer's machine and 5.7 ms on the CI runner, which is 6 and 11 times what the default parser
+takes to read a plain text of that length, and 44 and 51 times what the text of 256 bytes takes. The
+library adds no limit of its own, and the length limit bounds the cost. Python 3.12.16, 3.13, 3.14
+and 3.15 are linear. `scripts/measure.py` allows the four calls that form a text by the host,
+`normalize` to `NFC`, `NFD` and `NFKD`, and `skeleton`, 128 times for 8 times the length, and every
+other call 24 times.
 
 A value that is kept holds no more than its size: a part of a larger text is copied once, and the
 larger text is not kept. A `ConfusableScope` holds each name once with its skeleton.

@@ -12,10 +12,12 @@ moves, and a copy with wrong answers planted in it is shown to fail.
 import ast
 import os
 import re
+import subprocess
+import sys
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -442,3 +444,171 @@ def test_no_test_skips_and_one_that_does_fails(pytester: pytest.Pytester) -> Non
             if isinstance(node, ast.Attribute | ast.Name)
         }
         assert not asked & {"skip", "skipif", "importorskip", "xfail"}, path.name
+
+
+def test_the_pin_is_one_commit_and_the_suite_is_that_commit() -> None:
+    pin = _pin(ROOT)
+    assert re.fullmatch(r"[0-9a-f]{40}", pin)
+    script = (ROOT / "scripts" / "fetch-references.sh").read_text(encoding="utf-8")
+    assert script.count("HUB_PIN=") == 1
+    fetched = ROOT / ".references" / "PIN"
+    assert fetched.read_text(encoding="ascii").strip() == pin
+
+
+def test_a_suite_that_is_not_fetched_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "fetch-references.sh").write_text(
+        f'HUB_PIN="{"a" * 40}"\n', encoding="utf-8"
+    )
+    monkeypatch.delenv(HUB, raising=False)
+    missing = run_suite(load_suite(tmp_path))
+    assert missing.cases == 0 and len(missing.faults) == 1
+    assert "not fetched" in missing.faults[0]
+    (tmp_path / ".references").mkdir()
+    (tmp_path / ".references" / "PIN").write_text("b" * 40 + "\n", encoding="ascii")
+    other = run_suite(load_suite(tmp_path))
+    assert other.cases == 0 and "not fetched at HUB_PIN" in other.faults[0]
+
+
+# Wrong answers planted in the cases that the real suite holds, and asked through ``run_suite``.
+
+
+def _planted(case: Case) -> Report:
+    """The case that is changed, run as the real suite is: by ``run_suite``, and alone."""
+    return run_suite({"planted.json": Family(cases=[case])})
+
+
+def _first_and_last(select: Callable[[Case], bool], *, none: bool = False) -> list[Case]:
+    chosen = [case for case in _cases() if not marks_of(case) & DECLARED and select(case)]
+    assert chosen or none, "no case is of the kind"
+    return [chosen[0], chosen[-1]] if chosen else []
+
+
+def _fails(case: Case, wrong: Case, *checks: str) -> None:
+    """The wrong case alone fails, in each of the checks named, and the true one passes."""
+    assert _report().failed.get(case.id) is None
+    report = _planted(wrong)
+    assert list(report.failed) == [case.id], (case.id, report.failed)
+    found = {line.split(" ")[0].rstrip(":") for line in report.failed[case.id]}
+    assert set(checks) <= found, (case.id, checks, report.failed[case.id])
+
+
+def _refused_for(reason: str) -> Callable[[Case], bool]:
+    return lambda case: isinstance(case.outcome, Refused) and case.outcome.reason == reason
+
+
+def test_finds_a_wrong_reason_and_a_wrong_index_of_each_reason() -> None:
+    reasons = list(_REASONS)
+    for reason in reasons:
+        # On a host of 15.0 every case of a joiner is skipped, and none of them is planted.
+        none = HOST_IS_15_0 and reason == "JOINER_OUT_OF_CONTEXT"
+        for case in _first_and_last(_refused_for(reason), none=none):
+            assert isinstance(case.outcome, Refused)
+            index = case.outcome.index
+            assert index is not None
+            other = reasons[(reasons.index(reason) + 1) % len(reasons)]
+            for wrong in (
+                replace(case, outcome=replace(case.outcome, reason=other)),
+                replace(case, outcome=replace(case.outcome, index=index + 1)),
+                *([replace(case, outcome=replace(case.outcome, index=index - 1))] if index else []),
+            ):
+                _fails(case, wrong, "parse", "refusal")
+
+
+def test_finds_a_refusal_that_is_a_read_and_a_read_that_is_a_refusal() -> None:
+    for case in _first_and_last(lambda case: isinstance(case.outcome, Refused)):
+        _fails(case, replace(case, outcome=Accepted("x", None)), "parse", "try_parse", "is_valid")
+    for case in _first_and_last(lambda case: isinstance(case.outcome, Accepted)):
+        wrong = replace(case, outcome=Refused("EMPTY", 0))
+        _fails(case, wrong, "parse", "try_parse", "is_valid", "refusal")
+
+
+def test_finds_a_wrong_value_read() -> None:
+    for case in _first_and_last(lambda case: isinstance(case.outcome, Accepted)):
+        assert isinstance(case.outcome, Accepted)
+        value = case.outcome.value
+        for changed in (value + "a", value[:-1], "a" + value):
+            _fails(case, replace(case, outcome=Accepted(changed, None)), "parse", "try_parse")
+
+
+def test_finds_a_wrong_value_of_a_refusal_and_a_value_that_is_missing_or_added() -> None:
+    carrying = [c for c in _cases() if isinstance(c.outcome, Refused) and c.outcome.value]
+    assert len(carrying) > 50
+    for case in (carrying[0], carrying[-1]):
+        assert isinstance(case.outcome, Refused) and case.outcome.value is not None
+        value = case.outcome.value
+        _fails(case, replace(case, outcome=replace(case.outcome, value=value + "a")), "value")
+        _fails(case, replace(case, outcome=replace(case.outcome, value=None)), "value")
+    bare = _first_and_last(
+        lambda c: isinstance(c.outcome, Refused) and c.outcome.value is None and c.text is not None
+    )
+    for case in bare:
+        assert isinstance(case.outcome, Refused) and case.text is not None
+        wrong = replace(case, outcome=replace(case.outcome, value=case.text + "a"))
+        _fails(case, wrong, "value")
+
+
+def test_finds_a_wrong_constraint_and_a_wrong_length() -> None:
+    for case in _first_and_last(lambda case: isinstance(case.outcome, Broken)):
+        assert isinstance(case.outcome, Broken)
+        other = "min_length" if case.outcome.constraint == "max_length" else "max_length"
+        _fails(case, replace(case, outcome=Broken(other)), "parse", "refusal")
+        _fails(case, replace(case, outcome=Accepted("a", None)), "parse", "is_valid")
+
+
+def test_finds_options_that_make_a_parser_where_none_is_to_be_and_none_where_one_is() -> None:
+    for case in _first_and_last(lambda case: isinstance(case.outcome, NoParser)):
+        _fails(case, replace(case, outcome=Accepted("a", None), text="a"), "raised")
+    for case in _first_and_last(lambda case: bool(case.options) and case.text is not None):
+        bad = {**case.options, "max_length": 0}
+        _fails(case, replace(case, options=bad), "raised")
+
+
+def _planted_suite(kind: str, tmp_path: Path) -> tuple[Path, list[str]]:
+    base = (
+        Path(os.environ[HUB]) / "conformance"
+        if HUB in os.environ
+        else ROOT / ".references" / "conformance"
+    )
+    out = tmp_path / "cases"
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(base / "tools" / "ltr8cases.py"),
+            "plant",
+            "--kind",
+            kind,
+            "--cases",
+            str(base / "cases"),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return out, done.stdout.splitlines()
+
+
+def test_the_hubs_tool_plants_wrong_answers_and_each_is_found(tmp_path: Path) -> None:
+    out, changed = _planted_suite("answer", tmp_path)
+    assert len(changed) >= 3
+    report = run_suite(read_suite(out, FORMATS))
+    # A plant that no case of the contract can hold is a fault of the reader, and the rest fail.
+    refused_by_reader = {i for i in changed for fault in report.faults if f"case {i}:" in fault}
+    assert set(report.failed) | refused_by_reader == set(changed), (changed, report.failed)
+    assert set(report.failed).isdisjoint(refused_by_reader)
+
+
+def test_the_hubs_tool_plants_faults_of_layout_and_the_reader_finds_those_it_reads(
+    tmp_path: Path,
+) -> None:
+    # Keys out of order and a second space are the hub's check.py's to find: this reader takes the
+    # values, and not the layout. It finds a repeated id and a byte beyond ASCII.
+    out, notes = _planted_suite("layout", tmp_path)
+    assert len(notes) == 4
+    report = run_suite(read_suite(out, FORMATS))
+    found = {fault.split(":")[0] for fault in report.faults}
+    assert {"suite", "first-fault.json"} <= found, (notes, report.faults)

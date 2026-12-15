@@ -8,16 +8,19 @@ import subprocess
 import sys
 import unicodedata
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
 from ltr8.unicode_identifier import (
     UNICODE_VERSIONS,
+    Normalization,
     Unicode,
     UnicodeVersion,
     is_default_ignorable,
     is_id_continue,
     is_id_start,
+    is_normalized,
     is_pattern_whitespace,
     is_virama,
     is_whitespace,
@@ -199,3 +202,12 @@ def test_the_four_forms_are_the_hosts() -> None:
         text = "a" + chr(c) + "\u0301"
         for form in ("NFC", "NFD", "NFKC", "NFKD"):
             assert normalize(form, text) == unicodedata.normalize(form, text)
+
+
+def test_a_text_is_in_a_form_where_the_form_makes_the_same_text() -> None:
+    for form in get_args(Normalization):
+        for text in ("", "abc", "ABC", "e\u0301", "\u00e9", "\ufb01", "a\u00ad", "\u1e9b\u0323"):
+            assert is_normalized(form, text) == (normalize(form, text) == text), (form, text)
+    assert not is_normalized("ASCII_CASEFOLD", "aB") and is_normalized("ASCII_CASEFOLD", "ab\u00c9")
+    assert is_normalized("NONE", "A\u0301") and not is_normalized("NFC", "e\u0301")
+    assert not is_normalized("NFKC_CASEFOLD", "A") and is_normalized("NFKC_CASEFOLD", "a")

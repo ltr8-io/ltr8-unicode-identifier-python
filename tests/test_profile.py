@@ -81,7 +81,7 @@ def test_an_end_is_where_the_longest_identifier_from_an_index_stops() -> None:
     assert profile.identifier_end("ab-c-", 5) == 5
     assert profile.identifier_end("1ab", 0) == 0
     assert profile.identifier_end("ab c", 0) == 2
-    with pytest.raises(IndexError):
+    with pytest.raises(IndexError, match="not in the text"):
         profile.identifier_end("ab", 3)
     with pytest.raises(IndexError):
         profile.identifier_end("ab", -1)
