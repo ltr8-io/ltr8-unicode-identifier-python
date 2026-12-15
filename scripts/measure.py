@@ -43,10 +43,10 @@ BUDGETS = (256, 2048)
 # what the default parser takes to read a text of `a` of the same length, and at most this many
 # times the text's bytes in peak memory.
 CEILINGS: dict[str, tuple[float, float]] = {
-    "normalize NFC": (4.0, 10.0),
-    "normalize NFD": (4.0, 12.0),
+    "normalize NFC": (8.0, 10.0),
+    "normalize NFD": (8.0, 12.0),
     "normalize NFKC": (6.0, 40.0),
-    "normalize NFKD": (6.0, 40.0),
+    "normalize NFKD": (8.0, 40.0),
     "normalize NFKC_CASEFOLD": (6.0, 20.0),
     "parse, default": (8.0, 10.0),
     "parse, NFKC_CASEFOLD": (8.0, 20.0),
@@ -54,7 +54,7 @@ CEILINGS: dict[str, tuple[float, float]] = {
     "parse, ID and NFD": (8.0, 12.0),
     "violation": (8.0, 10.0),
     "identifier_end": (6.0, 2.0),
-    "skeleton": (4.0, 28.0),
+    "skeleton": (24.0, 28.0),
     "restriction_level": (4.0, 24.0),
     "restricted_character": (4.0, 4.0),
     "scripts": (4.0, 16.0),

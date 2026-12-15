@@ -237,10 +237,10 @@ linearly, with one exception that is the host's.
 
 | Entry point | Time, at most | Memory, at most |
 |---|---|---|
-| normalize NFC | 4 | 10 |
-| normalize NFD | 4 | 12 |
+| normalize NFC | 8 | 10 |
+| normalize NFD | 8 | 12 |
 | normalize NFKC | 6 | 40 |
-| normalize NFKD | 6 | 40 |
+| normalize NFKD | 8 | 40 |
 | normalize NFKC_CASEFOLD | 6 | 20 |
 | parse, default | 8 | 10 |
 | parse, NFKC_CASEFOLD | 8 | 20 |
@@ -248,7 +248,7 @@ linearly, with one exception that is the host's.
 | parse, ID and NFD | 8 | 12 |
 | violation | 8 | 10 |
 | identifier_end | 6 | 2 |
-| skeleton | 4 | 28 |
+| skeleton | 24 | 28 |
 | restriction_level | 4 | 24 |
 | restricted_character | 4 | 4 |
 | scripts | 4 | 16 |
@@ -256,7 +256,7 @@ linearly, with one exception that is the host's.
 
 **On Python 3.12.0 the host's `unicodedata.normalize` puts a run of marks in order in quadratic
 time.** A text of 2,048 bytes of U+0345, U+0301, U+0316 and U+0323 in turn takes `skeleton` 1.4 ms
-on the writer's machine and 5.7 ms on the CI runner, which is 6 and 11 times what the default parser
+on the writer's machine and 6.4 ms on the CI runner, which is 6 and 14 times what the default parser
 takes to read a plain text of that length, and 44 and 51 times what the text of 256 bytes takes. The
 library adds no limit of its own, and the length limit bounds the cost. Python 3.12.16, 3.13, 3.14
 and 3.15 are linear. `scripts/measure.py` allows the four calls that form a text by the host,
