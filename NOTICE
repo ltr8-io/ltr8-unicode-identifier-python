@@ -1,2 +1,5 @@
 ltr8-unicode-identifier
 Copyright (c) 2026, Litterat Pty Ltd.
+
+The tables of the library are made from the data files of the Unicode Consortium, which are
+published under the Unicode License V3. Its text is in LICENSE-unicode.txt.

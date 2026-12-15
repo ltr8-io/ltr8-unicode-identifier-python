@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Python ${{ matrix.python }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # One Python failing says nothing of the other.
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Python pyproject.toml admits, 3.12.0, and the runner that offers it. The
+          # name of the job is the line, as main's protection asks.
+          - python: '3.12'
+            version: '3.12.0'
+            runner: ubuntu-24.04
+          # The newest released line, which moves with each release.
+          - python: '3.15'
+            version: '3.15'
+            runner: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.version }}
+
+      # A dependency group needs pip 25.1 or later, which an older runner's Python may not carry.
+      - name: Install the dev tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --group dev
+
+      - name: Lint
+        run: ruff check
+
+      - name: Format
+        run: ruff format --check
+
+      - name: Typecheck
+        run: mypy
+
+      # The tests read the hub's data and its stated cases at the commit HUB_PIN names, which the
+      # script takes from GitHub into .references/. The tables are made from the data.
+      - name: Fetch the hub's data and cases
+        run: scripts/fetch-references.sh
+
+      - name: Check that the tables are what the data makes
+        run: python scripts/generate_tables.py --check
+
+      - name: Test
+        run: pytest
+
+      - name: Measure the dearest text of each entry point
+        run: python scripts/measure.py
+
+      - name: Build
+        run: python -m build
+
+      - name: Check the package metadata
+        run: twine check --strict dist/*
+
+      # Nothing else installs the wheel: a module or a licence file it leaves out is otherwise
+      # invisible until something depends on it.
+      - name: Smoke test the built wheel
+        run: scripts/smoke.sh
+        env:
+          PYTHON: python
