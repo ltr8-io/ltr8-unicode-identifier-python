@@ -11,14 +11,16 @@ The documentation of the ltr8 libraries is published at https://ltr8.io.
 It is a library of identifiers, and not of names for any one language's grammar: a profile says
 which characters start an identifier, which continue it, which stand only between two others, and
 what form a value is made in. It is not a lexer, and it does not decide what a program does with
-two names that look alike. It reads a `str`, and it depends on nothing.
+two names that look alike. It reads a `str`, and its one dependency is of the same family.
 
 Nothing is released. The version on `main` is a development one, and PyPI refuses the package.
 
 ## Requirements
 
-Python 3.12 or later, and nothing else. The package is `ltr8-unicode-identifier` and the module is
-`ltr8.unicode_identifier`. Once it is released:
+Python 3.12 or later, and one dependency,
+[ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units-python), 1.0 and below 2, which
+counts a text's code points against a limit and has none of its own. The package is
+`ltr8-unicode-identifier` and the module is `ltr8.unicode_identifier`. Once it is released:
 
 ```
 pip install ltr8-unicode-identifier
@@ -158,8 +160,9 @@ words the library takes, so a type checker catches a form that is spelled wrong.
 - **A joiner is judged by its context.** U+200C and U+200D are Continue characters only where UTS
   #39 section 3.1.1.1 permits them, by the rules A1, A2 and B, each held to one script. A profile
   cannot add one, since it cannot be seen; the host's `XID_Continue` has them from Unicode 15.1.
-- **A length is in bytes of UTF-8**, of the text as it is given and before the form. A lone
-  surrogate, which has no UTF-8, counts 3. A length is judged first, a least before a greatest.
+- **A length is in code points**, of the text as it is given and before the form: a character is
+  one whatever its octets, and so is a lone surrogate. A length is judged first, a least before a
+  greatest.
 - **A lone surrogate is refused before the form is applied**, as `NOT_START_CHARACTER` at the
   start and `NOT_IDENTIFIER_CHARACTER` after it. A `str` of Python may hold one.
 - **An index is in code points.** Where the form changed the text, `in_value` is true and the index
@@ -178,7 +181,7 @@ words the library takes, so a type checker catches a form that is spelled wrong.
 ## Length limits
 
 A parser has a greatest length by default, which a caller can raise to an upper bound of eight
-times it. A length is in bytes of UTF-8.
+times it. A length is in code points, so the upper bound reads up to 8,192 bytes of UTF-8.
 
 | Type | Default | Upper bound |
 |---|---|---|
@@ -230,16 +233,17 @@ value, or any of the text, is the owner's to settle, and the hub's issues say ho
 
 ## What it costs
 
-`scripts/measure.py` tries 36 shapes of text at 256 bytes and at 2,048 for each of 16 entry points,
-and prints the dearest of each. Memory is the same on every run, and the tests hold it to the
-ceilings below: the peak that a call allocates, by `tracemalloc`, as a multiple of the text's bytes.
-Time is a clock's, so no test and no CI step holds it. The script, run by hand, states it as a
-multiple of the time that the default parser takes to read a text of `a` of the same length, and
-fails where a call takes more than three times the ceiling, which is the slack for a busy machine.
-The dearest texts are U+FDFA under `NFKC`, which is 18 characters each, a run of U+1D160 or of
-U+16127 under `NFC` (the dearest on 3.15), a text of `a` and two blocks of marks, and a joiner among
-letters or marks. It tries marks of the classes that sort, and the characters that compose
-backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
+`scripts/measure.py` tries 36 shapes of text at 256 and at 2,048 for each of 16 entry points, and
+prints the dearest of each. The four parsers are given 256 and 2,048 code points, which are up to
+8,192 bytes of UTF-8, and the others as many bytes. Memory is the same on every run, and the tests
+hold it to the ceilings below: the peak that a call allocates, by `tracemalloc`, as a multiple of
+the text's bytes. Time is a clock's, so no test and no CI step holds it. The script, run by hand,
+states it as a multiple of the time that the default parser takes to read a text of `a` of the same
+length, and fails where a call takes more than three times the ceiling, which is the slack for a
+busy machine. The dearest texts are U+FDFA under `NFKC`, which is 18 characters each, a run of
+U+1D160 or of U+16127 under `NFC` (the dearest on 3.15), a text of `a` and two blocks of marks, and
+a joiner among letters or marks. It tries marks of the classes that sort, and the characters that
+compose backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
 
 | Entry point | Time, at most | Memory, at most |
 |---|---|---|
@@ -249,9 +253,9 @@ backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
 | normalize NFKD | 4 | 40 |
 | normalize NFKC_CASEFOLD | 4 | 20 |
 | parse, default | 8 | 10 |
-| parse, NFKC_CASEFOLD | 8 | 20 |
+| parse, NFKC_CASEFOLD | 12 | 20 |
 | parse, NFKC | 8 | 40 |
-| parse, ID and NFD | 12 | 12 |
+| parse, ID and NFD | 16 | 12 |
 | violation | 10 | 10 |
 | identifier_end | 6 | 2 |
 | skeleton | 24 | 28 |
@@ -260,23 +264,23 @@ backward: Hangul V and T, U+0B3E, U+0B47 with U+0B3E, and U+0F81.
 | scripts | 2 | 16 |
 | joiner_permitted | 6 | 10 |
 
-The script also holds the growth of each shape with itself, from 256 bytes to 2,048, to 24, where a
+The script also holds the growth of each shape with itself, from 256 to 2,048, to 24, where a
 call that is linear grows 8.
 
 **On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is quadratic.** It is so
-in a run of marks of different classes, which it puts in order, and in U+0F81. A text of `a` and
-two runs of 1,023 marks, U+0345 and then U+0316, takes `normalize` to `NFD` 511 microseconds,
-about 2.3 times what the default parser takes to read 2,048 bytes of `a`, and grows 60 to 87 times
-for 8 times the text. A run of marks of the four classes in turn (U+0345, U+0301, U+0316, U+0323)
-costs about 0.7 of that, so two blocks are the dearer. It is every call that normalizes that
-suffers, and not `normalize` to `NFC`, `NFD` and `NFKD` alone: `NFKC`, `NFKC_CASEFOLD`, `skeleton`,
-and each parser whose form normalizes, the default `NFC` too. `skeleton` of two blocks takes 1.05 ms
-on 3.12.0 for one call, 4.8 times the default parser's read. The script times two calls, the
-host's version and 15.0, which is 2.1 ms and 9.6 times. The CI's runner has taken 14 times, of two
-calls, for the other pattern. Python 3.12.16, 3.13.18, 3.14.11 and 3.15.3 are linear. The library
-adds no limit of its own, and the length limit bounds the cost. The script finds such a host by
-timing `unicodedata.normalize` alone, and allows the calls that normalize 128 times for 8 times the
-length there, and 24 times elsewhere.
+in a run of marks of different classes, which it puts in order, and in U+0F81. A text of `a` and two
+runs of 1,023 marks, U+0345 and then U+0316, takes `normalize` to `NFD` 511 microseconds, about 2.3
+times what the default parser takes to read 2,048 characters of `a`, and grows 60 to 87 times for 8
+times the text. A run of marks of the four classes in turn (U+0345, U+0301, U+0316, U+0323) costs
+about 0.7 of that, so two blocks are the dearer. It is every call that normalizes that suffers, and
+not `normalize` to `NFC`, `NFD` and `NFKD` alone: `NFKC`, `NFKC_CASEFOLD`, `skeleton`, and each
+parser whose form normalizes, the default `NFC` too. `skeleton` of two blocks takes 1.05 ms on
+3.12.0 for one call, 4.8 times the default parser's read. The script times two calls, the host's
+version and 15.0, which is 2.1 ms and 9.6 times. The CI's runner has taken 14 times, of two calls,
+for the other pattern. Python 3.12.16, 3.13.18, 3.14.11 and 3.15.3 are linear. The library adds no
+limit of its own, and the length limit bounds the cost. The script finds such a host by timing
+`unicodedata.normalize` alone, and allows the calls that normalize 128 times for 8 times the length
+there, and 24 times elsewhere.
 
 A value that is kept holds no more than its size: a part of a larger text is copied once, and the
 larger text is not kept. A `ConfusableScope` holds each name once with its skeleton.

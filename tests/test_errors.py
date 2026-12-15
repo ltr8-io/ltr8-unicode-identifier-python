@@ -77,7 +77,8 @@ def test_a_constraint_error_has_a_constraint_and_a_limit() -> None:
     error = IdentifierConstraintError("MAX_LENGTH", 256)
     assert (error.constraint, error.limit) == ("MAX_LENGTH", 256)
     assert error.args == ("MAX_LENGTH", 256)
-    assert "256" in str(error) and "UTF-8" in str(error)
+    assert "256" in str(error) and "code points" in str(error)
+    assert "octets" not in str(error) and "UTF-8" not in str(error)
     assert isinstance(error, IdentifierError)
     assert not isinstance(error, IdentifierSyntaxError)
 
@@ -214,10 +215,62 @@ def test_every_refusal_of_every_form_holds_nothing_of_the_text(form: str, text: 
 
 @pytest.mark.parametrize("text", _TEXTS)
 def test_a_refusal_of_a_length_holds_nothing_of_the_text(text: str) -> None:
-    parser = IdentifierParser(IdentifierProfile(), min_length=len(text.encode()) + 1)
+    parser = IdentifierParser(IdentifierProfile(), min_length=len(text) + 1)
     refusal = parser.refusal(text)
     assert isinstance(refusal, IdentifierConstraintError)
     assert refusal.constraint == "MIN_LENGTH"
     for reached in _texts_reached(refusal):
         assert not _holds_a_piece(reached), reached
     assert not _holds_a_piece(repr(refusal)) and not _holds_a_piece(str(refusal))
+
+
+def _spellings(character: str) -> list[str]:
+    """Each way that a message might write a character it does not write itself."""
+    code = ord(character)
+    return [
+        character,
+        f"U+{code:04X}",
+        f"U+{code:04x}",
+        f"\\u{code:04x}",
+        f"\\U{code:08x}",
+        f"\\x{code:02x}" if code < 0x100 else f"{code:04x}",
+        f"{code:04X}",
+        ascii(character)[1:-1],
+        character.encode("utf-8", "surrogatepass").hex(),
+        character.encode("utf-8", "surrogatepass").hex().upper(),
+        repr(character.encode("utf-8", "surrogatepass"))[2:-1],
+        str(code),
+    ]
+
+
+@pytest.mark.parametrize("form", get_args(Normalization))
+def test_a_refusal_holds_no_character_of_the_text_written_or_named(form: str) -> None:
+    # Characters beyond ASCII of one, two, three and four octets, a lone surrogate, at the fault and
+    # beside it, and a text that is refused for its length: each is refused by a different path.
+    characters = ["\u00e9", "\u5bc6", "\U0001f9e8", "\u2603", "\ud835", "\u0301"]
+    profile = IdentifierProfile(normalization=form)  # type: ignore[arg-type]
+    parser = IdentifierParser(profile)
+    short = IdentifierParser(profile, max_length=5)
+    long = IdentifierParser(profile, min_length=60)
+    refused = 0
+    for character in characters:
+        texts = [
+            f"1{character}",
+            f"a{character}!",
+            character,
+            f"a{character * 8}",
+            f"a-{character}",
+        ]
+        for text in texts:
+            for each in (parser, short, long):
+                error = each.refusal(text)
+                if error is None:
+                    continue
+                refused += 1
+                shown = [str(error), repr(error), *map(repr, error.args), repr(vars(error))]
+                for spelling in _spellings(character):
+                    # The one number a message holds is an index or a limit, which is small.
+                    if spelling.isdigit():
+                        continue
+                    assert all(spelling not in item for item in shown), (spelling, shown)
+    assert refused >= 60

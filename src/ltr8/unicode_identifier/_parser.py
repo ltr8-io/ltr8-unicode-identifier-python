@@ -1,6 +1,6 @@
 """
 The parser of identifiers. It judges a text in the contract's order and refuses for the first
-thing wrong: the length in octets of UTF-8, a lone surrogate, and then the value that the profile's
+thing wrong: the length in code points, a lone surrogate, and then the value that the profile's
 form makes of the text, as ``IdentifierProfile.violation`` judges one. A refusal is made where it
 is raised and held by no name, since a frame that names it is a cycle for the collector.
 """
@@ -9,9 +9,10 @@ import re
 import sys
 from typing import Any, Final, NamedTuple, final
 
+from ltr8.unicode_units import is_longer_than_code_points, is_shorter_than_code_points
+
 from ._errors import IdentifierConstraintError, IdentifierSyntaxError
 from ._forms import apply
-from ._length import is_longer_than, is_shorter_than
 from ._profile import IdentifierProfile, judge
 from ._text import position
 from ._types import Constraint, Rule
@@ -73,10 +74,11 @@ class IdentifierParser:
     profile in NFC, and a parser of that profile reads it. A caller who compares or keeps a name
     keeps the value, never the text.
 
-    The length is the text's in octets of its UTF-8, and is asked before any character is read: a
-    code point is one to four octets, and a lone surrogate, which UTF-8 has none for, counts
-    three. A text reads in time and memory that are linear in it, up to the default maximum of 256
-    octets or the 2,048 that the option may raise it to, but for the host's own
+    The length is the text's in code points, as the text is given and before its form is applied,
+    and is asked before any character is read: a character is one whatever its octets, and so is a
+    lone surrogate. ltr8-unicode-units counts it. A text reads in time and memory that are linear
+    in it, up to the default maximum of 256 code points or the 2,048 that the option may raise it
+    to, but for the host's own
     ``unicodedata.normalize``: on CPython 3.12.0, 3.13.0 and 3.14.0 it is quadratic in a run of
     marks, and in U+0F81, and a parser whose form normalizes takes up to 64 times as long for a
     text 8 times as long. The length limit bounds that, and the README says what it costs.
@@ -87,7 +89,7 @@ class IdentifierParser:
 
     Args:
         profile: The ``IdentifierProfile`` whose identifiers it reads.
-        min_length: The least octets of UTF-8 of a text, 0 where it is none.
+        min_length: The least code points of a text, 0 where it is none.
         max_length: The most, 256 where it is none, and 2,048 at the most.
 
     Raises:
@@ -126,12 +128,12 @@ class IdentifierParser:
 
     @property
     def min_length(self) -> int:
-        """The least octets of UTF-8 of a text, 0 where none was set."""
+        """The least code points of a text, 0 where none was set."""
         return self._min
 
     @property
     def max_length(self) -> int:
-        """The most octets of UTF-8 of a text, 256 where none was set."""
+        """The most code points of a text, 256 where none was set."""
         return self._max
 
     def _read(self, text: str, pos: int, endpos: int) -> str | _Syntax | _Constraint:
@@ -142,9 +144,10 @@ class IdentifierParser:
         size = str.__len__(text)
         start = min(max(position(pos, "pos"), 0), size)
         end = max(min(position(endpos, "endpos"), size), start)
-        if is_shorter_than(text, start, end, self._min):
+        # The range's code points, a lone surrogate one, as ltr8-unicode-units counts them.
+        if is_shorter_than_code_points(text, self._min, start, end):
             return _Constraint("MIN_LENGTH", self._min)
-        if is_longer_than(text, start, end, self._max):
+        if is_longer_than_code_points(text, self._max, start, end):
             return _Constraint("MAX_LENGTH", self._max)
         # No more than 2,048 code points are copied, and a plain ``str`` is made of a subclass.
         part = str.__getitem__(text, slice(start, end))
