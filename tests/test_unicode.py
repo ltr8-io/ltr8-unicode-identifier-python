@@ -18,6 +18,7 @@ from ltr8.unicode_identifier import (
     IdentifierProfile,
     Unicode,
     joiner_permitted,
+    normalize,
     restricts_characters,
     restricts_scripts,
     script_named,
@@ -331,3 +332,15 @@ def test_a_text_of_common_and_inherited_characters_alone_is_of_a_single_script()
         assert unicode.restriction_level(text) == "SINGLE_SCRIPT"
     assert unicode.restriction_level("a\u2603") == "SINGLE_SCRIPT"
     assert unicode.restriction_level("a") == "ASCII_ONLY"
+
+
+def test_a_text_with_halves_that_come_together_is_answered_with_the_halves_apart() -> None:
+    # U+D834, U+200C, U+DD5E: a string of UTF-16 meets U+1D15E once the joiner is gone, and a
+    # ``str`` keeps two lone surrogates, as the Go does (docs/differences.md in the hub).
+    halves = chr(0xD834) + "\u200c" + chr(0xDD5E)
+    apart = chr(0xD834) + chr(0xDD5E)
+    assert len(apart) == 2 and apart != "\U0001d15e"
+    assert normalize("NFKC_CASEFOLD", halves) == apart
+    for version in ("15.1", "16.0", "17.0", "18.0"):
+        assert Unicode.of(version).skeleton(halves) == apart
+    assert Unicode.of("15.0").skeleton(halves) == halves
