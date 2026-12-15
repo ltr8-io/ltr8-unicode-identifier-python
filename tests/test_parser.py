@@ -102,21 +102,41 @@ def test_a_lone_surrogate_is_refused_before_the_form_is_applied() -> None:
         assert (refusal.rule, refusal.index, refusal.in_value) == (rule, index, False)
 
 
-def test_a_length_is_in_bytes_of_utf8_and_a_lone_surrogate_is_three() -> None:
-    parser = IdentifierParser(IdentifierProfile(), max_length=4)
-    assert parser.parse("abcd") == "abcd"
-    assert parser.parse("\u00e9\u00e9") == "\u00e9\u00e9"
-    refusal = parser.refusal("\u00e9\u00e9a")
-    assert isinstance(refusal, IdentifierConstraintError)
-    assert (refusal.constraint, refusal.limit) == ("MAX_LENGTH", 4)
-    too_long = IdentifierParser(IdentifierProfile(), max_length=3).refusal(f"a{LONE}")
-    assert isinstance(too_long, IdentifierConstraintError)
-    fits = IdentifierParser(IdentifierProfile(), max_length=4).refusal(f"a{LONE}")
+def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
+    # At the limit, one under and one over, with a character of one to four octets, each of which
+    # starts an identifier, and with a lone surrogate, which counts one as a character does.
+    limit = 4
+    parser = IdentifierParser(IdentifierProfile(), max_length=limit)
+    least = IdentifierParser(IdentifierProfile(), min_length=limit, max_length=limit)
+    for character in ("a", "\u00e9", "\u4e00", "\U00020000"):
+        assert parser.parse(character * (limit - 1)) == character * (limit - 1)
+        assert parser.parse(character * limit) == character * limit
+        over = parser.refusal(character * (limit + 1))
+        assert isinstance(over, IdentifierConstraintError)
+        assert (over.constraint, over.limit) == ("MAX_LENGTH", limit)
+        under = least.refusal(character * (limit - 1))
+        assert isinstance(under, IdentifierConstraintError)
+        assert (under.constraint, under.limit) == ("MIN_LENGTH", limit)
+        assert least.refusal(character * limit) is None
+        assert isinstance(least.refusal(character * (limit + 1)), IdentifierConstraintError)
+    # A lone surrogate is one, and is refused for itself and not for its length until the limit is
+    # past: `a` and three of them are four.
+    fits = parser.refusal("a" + LONE * (limit - 1))
     assert isinstance(fits, IdentifierSyntaxError) and fits.index == 1
-    assert IdentifierParser(IdentifierProfile(), max_length=4).parse("\U00010000") == "\U00010000"
+    assert isinstance(parser.refusal("a" + LONE * limit), IdentifierConstraintError)
+    assert isinstance(least.refusal("a" + LONE * (limit - 2)), IdentifierConstraintError)
+    assert isinstance(least.refusal("a" + LONE * (limit - 1)), IdentifierSyntaxError)
     short = IdentifierParser(IdentifierProfile(), min_length=3).refusal("ab")
     assert isinstance(short, IdentifierConstraintError)
     assert (short.constraint, short.limit) == ("MIN_LENGTH", 3)
+
+
+def test_a_part_of_a_larger_text_is_held_to_its_own_length_in_code_points() -> None:
+    parser = IdentifierParser(IdentifierProfile(), max_length=3)
+    text = "\U00020000" * 3 + "\u00e9\u00e9\u00e9\u00e9" + "\U00020000" * 3
+    assert parser.parse(text, 3, 6) == "\u00e9\u00e9\u00e9"
+    assert isinstance(parser.refusal(text, 3, 7), IdentifierConstraintError)
+    assert isinstance(parser.refusal(text, 2, 6), IdentifierConstraintError)
 
 
 def test_a_length_is_judged_before_anything_else_and_a_minimum_first() -> None:
@@ -125,10 +145,11 @@ def test_a_length_is_judged_before_anything_else_and_a_minimum_first() -> None:
         refusal = parser.refusal(text)
         assert isinstance(refusal, IdentifierConstraintError)
         assert refusal.constraint == constraint
-    # A length is the text's before the form: e and U+0301 are three bytes.
-    two = IdentifierParser(IdentifierProfile(), max_length=2)
-    assert isinstance(two.refusal("e\u0301"), IdentifierConstraintError)
-    assert two.refusal("\u00e9") is None
+    # A length is the text's before the form: e and U+0301 are two code points, and the one that
+    # NFC makes of them is one.
+    one = IdentifierParser(IdentifierProfile(), max_length=1)
+    assert isinstance(one.refusal("e\u0301"), IdentifierConstraintError)
+    assert one.refusal("\u00e9") is None
 
 
 def test_the_default_length_is_256_and_the_upper_bound_is_2048() -> None:

@@ -112,7 +112,7 @@ class IdentifierSyntaxError(IdentifierError):
 class IdentifierConstraintError(IdentifierError):
     """
     Raised when a text is shorter than the ``min_length`` of a parser or longer than its
-    ``max_length``, in octets of UTF-8. It says that the parser declines the length, and nothing
+    ``max_length``, in code points. It says that the parser declines the length, and nothing
     of what the text holds. It holds nothing of the text, as an ``IdentifierSyntaxError`` does not.
 
     Attributes:
@@ -146,5 +146,5 @@ class IdentifierConstraintError(IdentifierError):
 
     def __str__(self) -> str:
         if self.constraint == "MIN_LENGTH":
-            return f"the text is of fewer octets of UTF-8 than min_length {self.limit}"
-        return f"the text is of more octets of UTF-8 than max_length {self.limit}"
+            return f"the text is of fewer code points than min_length {self.limit}"
+        return f"the text is of more code points than max_length {self.limit}"

@@ -91,7 +91,7 @@ def test_no_pattern_of_the_library_is_a_possessive_one() -> None:
                 assert not re.search(r"\(\?>|[*+?}]\+", line), f"{path.name}:{number}: {line}"
 
 
-def test_the_library_imports_nothing_that_is_not_the_standard_library() -> None:
+def test_the_library_imports_nothing_but_the_standard_library_and_ltr8_unicode_units() -> None:
     standard = set(sys.stdlib_module_names)
     for path in sorted(SRC.glob("*.py")):
         if path.name.startswith("_data_") or path.name == "_ucd.py":
@@ -99,4 +99,9 @@ def test_the_library_imports_nothing_that_is_not_the_standard_library() -> None:
         for line in path.read_text(encoding="utf-8").splitlines():
             found = re.match(r"\s*(?:from|import)\s+([A-Za-z_][\w]*)", line)
             if found and not line.lstrip().startswith("from ."):
-                assert found.group(1) in standard, line
+                if found.group(1) == "ltr8":
+                    # The one dependency, of the ltr8 family, which only the parser imports.
+                    assert line.startswith("from ltr8.unicode_units import "), line
+                    assert path.name == "_parser.py", path.name
+                else:
+                    assert found.group(1) in standard, line

@@ -97,7 +97,8 @@ def test_states_each_ceiling_of_the_costs_it_names() -> None:
     assert {k: v for k, v in rows.items() if k in ceilings} == ceilings
     assert len(ceilings) == 16
     shapes = len(measure["_shapes"]())
-    assert f"tries {shapes} shapes of text at 256 bytes and at 2,048 for each of 16" in PROSE
+    assert f"tries {shapes} shapes of text at 256 and at 2,048 for each of 16" in PROSE
+    assert "The four parsers are given 256 and 2,048 code points" in PROSE
     assert "**On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is" in PROSE
     assert "parse, default" in measure["NORMALIZING"] and "skeleton" in measure["NORMALIZING"]
     assert set(measure["NORMALIZING"]) <= set(ceilings)

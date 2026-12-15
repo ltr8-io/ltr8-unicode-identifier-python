@@ -13,7 +13,7 @@ is private:
 | `_forms.py` | The seven forms; `NFKC_CASEFOLD` is a translate table over the host's `NFD` and `NFC` |
 | `_host.py`, `_properties.py` | The properties of a character, by the host's `str.isidentifier` and `unicodedata`, and by tables where the host has none |
 | `_ucd.py`, `_data_<version>.py` | Tables, written by `scripts/generate_tables.py` from the hub's data: never by hand |
-| `_ranges.py`, `_text.py`, `_length.py`, `_types.py` | Range tables, the plain `str` and `int` of a caller's, a length in UTF-8, and the `Literal` names |
+| `_ranges.py`, `_text.py`, `_types.py` | Range tables, the plain `str` and `int` of a caller's, and the `Literal` names |
 
 **The host answers what it can.** XID is `str.isidentifier`, ID is `unicodedata.category` and
 Other_ID_Start and Other_ID_Continue, the four forms are `unicodedata.normalize`, a script and a
@@ -94,7 +94,10 @@ No version is set, in any file, before the owner has agreed.
 - A comment says why, and not what. A behaviour is pinned by an exact test.
 - No literal control character, and no non-ASCII character in a test: write `é`.
 - No `from __future__ import annotations`: the hints are read at run time.
-- No runtime dependency. The library imports the standard library alone (`test_costs.py`).
+- One runtime dependency, `ltr8-unicode-units` 1.0 and below 2, of the ltr8 family, which counts a
+  parser's length in code points. Only `_parser.py` imports it, and nothing else outside the
+  standard library is imported (`test_costs.py`). The dev group installs it too, since the tests
+  run from `src/`, and `scripts/smoke.sh` checks that the wheel brings itself and it alone.
 - A class that the library makes raises a `TypeError` for any arguments, and so does its
   `__init_subclass__`. The text and the options a caller gives are taken as plain `str` and `int`
   before any operator runs on them.
@@ -110,14 +113,18 @@ Each is easy to break silently; the test that holds it is named.
 - **The suite is run for every case and every entry point**, with the range of a larger text, and
   a planted wrong answer in any family fails it. `test_conformance_suite.py`.
 - **A refusal holds nothing of the text**: not its message, `args`, attributes, `__context__`,
-  `__cause__` nor pickle. `test_a_refusal_holds_nothing_of_the_text`.
+  `__cause__` nor pickle, and no character of it written, escaped or named by its code point.
+  `test_a_refusal_holds_nothing_of_the_text`,
+  `test_a_refusal_holds_no_character_of_the_text_written_or_named`.
 - **A refusal is made again only by its constructor**, which judges each argument.
   `test_an_error_made_by_hand_or_by_a_pickle_is_judged`.
 - **An index is an `int` for every refusal of a text**, in code points, and says by `in_value`
   whether it is into the value that the form made. `test_an_index_is_an_int_for_every_rule`,
   `test_a_form_that_changes_the_text_gives_an_index_into_its_value`.
-- **A length is in bytes of UTF-8 and is judged first**, a lone surrogate being 3.
-  `test_a_length_is_judged_before_anything_else_and_a_minimum_first`.
+- **A length is in code points and is judged first**, a lone surrogate being one, as
+  ltr8-unicode-units counts it. A limit is held at, one under and one over, for characters of one to
+  four octets (`test_a_length_is_in_code_points_whatever_the_octets_of_each`,
+  `test_a_length_is_judged_before_anything_else_and_a_minimum_first`).
 - **The default length is 256 and the upper bound 2,048.**
   `test_the_default_length_is_256_and_the_upper_bound_is_2048`.
 - **A lone surrogate is refused before the form is applied.**

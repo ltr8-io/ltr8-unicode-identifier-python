@@ -13,7 +13,7 @@
 # nothing half-fetched is left.
 set -euo pipefail
 
-HUB_PIN="63ab7cd8be38a5e9c1a13881774c79b60b9feda2"
+HUB_PIN="864acfee7000d74fb7e0da5bef4d2b6eaf4d5702"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REFERENCES="$ROOT/.references"

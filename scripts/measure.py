@@ -3,8 +3,10 @@
 Searches for the dearest text of each entry point, and states what it costs.
 
 For each entry point it tries a list of shapes of text, each made as long as a budget of UTF-8
-bytes allows: the default length of a parser, 256, and its upper bound, 2048. It measures the peak
-memory that the call allocates, and times it, and prints the dearest of each entry point with its
+bytes allows: the default length of a parser, 256, and its upper bound, 2048. The entry points of
+a parser are given that many code points, which are up to four times the bytes, since a parser
+reads what its length limit admits and that limit counts code points. It measures the peak memory
+that the call allocates, and times it, and prints the dearest of each entry point with its
 time as a multiple of what the default parser takes to read a text of ``a`` of the same length, and
 its peak memory as a multiple of the text's own bytes. It asserts that what it prints is the
 dearest it tried, and that the ceilings of CEILINGS, which the README states, hold. It exits 1 where
@@ -52,10 +54,10 @@ CEILINGS: dict[str, tuple[float, float]] = {
     "normalize NFKC": (4.0, 40.0),
     "normalize NFKD": (4.0, 40.0),
     "normalize NFKC_CASEFOLD": (4.0, 20.0),
-    "parse, default": (8.0, 10.0),
-    "parse, NFKC_CASEFOLD": (8.0, 20.0),
-    "parse, NFKC": (8.0, 40.0),
-    "parse, ID and NFD": (12.0, 12.0),
+    "parse, default": (12.0, 10.0),
+    "parse, NFKC_CASEFOLD": (12.0, 20.0),
+    "parse, NFKC": (12.0, 40.0),
+    "parse, ID and NFD": (16.0, 12.0),
     "violation": (10.0, 10.0),
     "identifier_end": (6.0, 2.0),
     "skeleton": (24.0, 28.0),
@@ -82,52 +84,55 @@ NORMALIZING = (
 SLACK = 3.0  # a run on a busy machine may be slower than the quiet one that set the ceilings
 
 
-def _fill(unit: str, budget: int) -> str:
-    return unit * max(1, budget // len(unit.encode("utf-8", "surrogatepass")))
+def _shapes(points: bool = False) -> dict[str, Callable[[int], str]]:
+    """The shapes of text, each made to a budget of UTF-8 bytes, or of code points where asked."""
 
+    def fill(unit: str, budget: int) -> str:
+        return unit * max(
+            1, budget // (len(unit) if points else len(unit.encode("utf-8", "surrogatepass")))
+        )
 
-def _shapes() -> dict[str, Callable[[int], str]]:
     return {
-        "a": lambda n: _fill("a", n),
-        "e acute, composed": lambda n: _fill("\u00e9", n),
-        "e and acute": lambda n: _fill("e\u0301", n),
-        "U+FDFA": lambda n: _fill("\ufdfa", n),
-        "U+0344": lambda n: _fill("\u0344", n),
-        "U+1F82": lambda n: _fill("\u1f82", n),
-        "U+FB2C": lambda n: _fill("\ufb2c", n),
-        "U+1D160": lambda n: _fill("\U0001d160", n),
-        "U+2ADC": lambda n: _fill("\u2adc", n),
-        "a, marks 230": lambda n: "a" + _fill("\u0301", n - 1),
-        "a, marks 220 then 230": lambda n: "a" + _fill("\u0316\u0301", n - 1),
-        "a, marks 230 then 220": lambda n: "a" + _fill("\u0301\u0316", n - 1),
-        "a, marks of falling class": lambda n: "a" + _fill("\u0345\u0301\u0316\u0323", n - 1),
+        "a": lambda n: fill("a", n),
+        "e acute, composed": lambda n: fill("\u00e9", n),
+        "e and acute": lambda n: fill("e\u0301", n),
+        "U+FDFA": lambda n: fill("\ufdfa", n),
+        "U+0344": lambda n: fill("\u0344", n),
+        "U+1F82": lambda n: fill("\u1f82", n),
+        "U+FB2C": lambda n: fill("\ufb2c", n),
+        "U+1D160": lambda n: fill("\U0001d160", n),
+        "U+2ADC": lambda n: fill("\u2adc", n),
+        "a, marks 230": lambda n: "a" + fill("\u0301", n - 1),
+        "a, marks 220 then 230": lambda n: "a" + fill("\u0316\u0301", n - 1),
+        "a, marks 230 then 220": lambda n: "a" + fill("\u0301\u0316", n - 1),
+        "a, marks of falling class": lambda n: "a" + fill("\u0345\u0301\u0316\u0323", n - 1),
         "a, two blocks of marks": lambda n: (
-            "a" + _fill("\u0345", (n - 1) // 2) + _fill("\u0316", (n - 1) // 2)
+            "a" + fill("\u0345", (n - 1) // 2) + fill("\u0316", (n - 1) // 2)
         ),
-        "U+16127": lambda n: _fill("\U00016127", n),
-        "Hangul V": lambda n: _fill("\u1161", n),
-        "Hangul T": lambda n: _fill("\u11a8", n),
-        "Hangul LVT": lambda n: _fill("\uac01", n),
-        "U+0B3E": lambda n: _fill("\u0b3e", n),
-        "U+0B47 U+0B3E": lambda n: _fill("\u0b47\u0b3e", n),
-        "U+0F81": lambda n: _fill("\u0f81", n),
-        "a, soft hyphens": lambda n: _fill("\u00ad", n),
-        "a, joiners": lambda n: _fill("\u200c", n),
-        "joiners among letters": lambda n: _fill("a\u200c", n),
-        "arabic with joiners": lambda n: _fill("\u0628\u200c", n),
-        "arabic with joiners and marks": lambda n: _fill("\u0628\u064e\u200c\u064e", n),
+        "U+16127": lambda n: fill("\U00016127", n),
+        "Hangul V": lambda n: fill("\u1161", n),
+        "Hangul T": lambda n: fill("\u11a8", n),
+        "Hangul LVT": lambda n: fill("\uac01", n),
+        "U+0B3E": lambda n: fill("\u0b3e", n),
+        "U+0B47 U+0B3E": lambda n: fill("\u0b47\u0b3e", n),
+        "U+0F81": lambda n: fill("\u0f81", n),
+        "a, soft hyphens": lambda n: fill("\u00ad", n),
+        "a, joiners": lambda n: fill("\u200c", n),
+        "joiners among letters": lambda n: fill("a\u200c", n),
+        "arabic with joiners": lambda n: fill("\u0628\u200c", n),
+        "arabic with joiners and marks": lambda n: fill("\u0628\u064e\u200c\u064e", n),
         "arabic joiner, long marks": lambda n: (
-            "\u0628" + _fill("\u064e", n // 2) + "\u200c" + _fill("\u064e", n // 2 - 8) + "\u0628"
+            "\u0628" + fill("\u064e", n // 2) + "\u200c" + fill("\u064e", n // 2 - 8) + "\u0628"
         ),
-        "viramas then a joiner": lambda n: "\u0915" + _fill("\u094d", n - 8) + "\u200c\u0915",
-        "viramas and joiners": lambda n: "\u0915" + _fill("\u094d\u200d", n - 4),
-        "letters, viramas, joiners": lambda n: _fill("\u0915\u094d\u200c", n),
-        "marks then joiner, repeated": lambda n: _fill("\u0915" + "\u094d" * 12 + "\u200c", n),
-        "lone surrogates": lambda n: _fill("\ud800", n),
-        "whole pairs": lambda n: _fill("\U00010000", n),
-        "confusable long": lambda n: _fill("\ufdfb", n),
-        "mixed scripts": lambda n: _fill("a\u0430\u03b1\u4e00\u3042\u0e01", n),
-        "spaces": lambda n: _fill(" ", n),
+        "viramas then a joiner": lambda n: "\u0915" + fill("\u094d", n - 8) + "\u200c\u0915",
+        "viramas and joiners": lambda n: "\u0915" + fill("\u094d\u200d", n - 4),
+        "letters, viramas, joiners": lambda n: fill("\u0915\u094d\u200c", n),
+        "marks then joiner, repeated": lambda n: fill("\u0915" + "\u094d" * 12 + "\u200c", n),
+        "lone surrogates": lambda n: fill("\ud800", n),
+        "whole pairs": lambda n: fill("\U00010000", n),
+        "confusable long": lambda n: fill("\ufdfb", n),
+        "mixed scripts": lambda n: fill("a\u0430\u03b1\u4e00\u3042\u0e01", n),
+        "spaces": lambda n: fill(" ", n),
     }
 
 
@@ -204,6 +209,7 @@ def main(argv: list[str]) -> int:
     memory_only = "--memory" in argv
     repeats = 1 if "--quick" in argv else 5
     shapes = _shapes()
+    parsed = _shapes(points=True)
     failures: list[str] = []
     seen: dict[tuple[str, str, int], float] = {}
     sorts_badly = False if memory_only else _host_sorts_in_quadratic_time()
@@ -211,7 +217,8 @@ def main(argv: list[str]) -> int:
     if sorts_badly:
         print("the host's unicodedata.normalize is quadratic for a run of marks")
     for budget in BUDGETS:
-        print(f"\ntexts of at most {budget} bytes of UTF-8, {len(shapes)} shapes\n")
+        print(f"\ntexts of at most {budget} bytes of UTF-8, and of a parser {budget} code points")
+        print(f"{len(shapes)} shapes\n")
         if memory_only:
             print(f"{'entry point':26} {'dearest text':32} {'memory':>9} {'x text':>7}")
         else:
@@ -224,12 +231,18 @@ def main(argv: list[str]) -> int:
         base = 1.0 if memory_only else max(_time(reading, base_text, repeats), 1.0)
         for name, call in _entry_points().items():
             tried: list[tuple[float, float, str, float, int]] = []
-            for shape, make in shapes.items():
+            # A parser reads what its limit admits, in code points, and the rest of the entry points
+            # are given as many bytes.
+            for shape, make in (parsed if name.startswith("parse") else shapes).items():
                 text = make(budget)
                 size = len(text.encode("utf-8", "surrogatepass"))
-                while size > budget:  # a text over the budget is refused before any work is done
-                    text = text[:-1]
-                    size = len(text.encode("utf-8", "surrogatepass"))
+                if name.startswith("parse"):
+                    text = text[:budget]  # a text over the budget is refused for its length
+                else:
+                    while size > budget:  # a text over the budget is refused before any work
+                        text = text[:-1]
+                        size = len(text.encode("utf-8", "surrogatepass"))
+                size = len(text.encode("utf-8", "surrogatepass"))
                 spent = 0.0 if memory_only else _time(call, text, repeats)
                 peak = _peak(call, text)
                 seen[(name, shape, budget)] = spent
@@ -258,7 +271,7 @@ def main(argv: list[str]) -> int:
                     f"{name} at {budget}: {heavy[2]} holds {heavy[1]:.1f}x, past {memory_ceiling}"
                 )
     if not memory_only:
-        print("\ngrowth from 256 bytes to 2048 of the dearest shape with itself, 8 where linear\n")
+        print("\ngrowth from 256 to 2048 of the dearest shape with itself, 8 where linear\n")
         for name in CEILINGS:
             worst = max(
                 shapes,
@@ -270,7 +283,7 @@ def main(argv: list[str]) -> int:
             print(f"{name:26} {growth:6.1f}x  {worst}")
             allowed = 128.0 if sorts_badly and name in NORMALIZING else 8 * SLACK
             if growth > allowed:
-                failures.append(f"{name}, {worst}, grows {growth:.1f}x from 256 to 2048 bytes")
+                failures.append(f"{name}, {worst}, grows {growth:.1f}x from 256 to 2048")
     for failure in failures:
         print("FAILED:", failure)
     print("\nevery ceiling holds" if not failures else f"\n{len(failures)} ceilings do not hold")
