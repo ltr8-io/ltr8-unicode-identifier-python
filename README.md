@@ -355,8 +355,8 @@ untrusted text with them carries that cost: `skeleton` of two blocks takes 1.05 
 one call, 4.8 times the default parser's read, and the script times two calls, the host's version
 and 15.0, which is 2.1 ms and 9.6 times. The CI's runner has taken 14 times, of two calls, for the
 other pattern. Python 3.12.16, 3.13.18, 3.14.11 and 3.15.3 are linear. The script finds such a host
-by timing `unicodedata.normalize` alone, and allows the calls that normalize 128 times for 8 times
-the length there, and 24 times elsewhere.
+by timing `unicodedata.normalize` alone, and allows `normalize` and `skeleton` 128 times for 8
+times the length there, and 24 times elsewhere.
 
 A value that is kept holds no more than its size: a part of a larger text is copied once, and the
 larger text is not kept. A `ConfusableScope` holds each name once with its skeleton.

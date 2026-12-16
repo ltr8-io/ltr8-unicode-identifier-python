@@ -12,11 +12,11 @@ in every port; its patch is this port's own.
   of the text, and a caller that matches every kind of `IdentifierParserError` keeps a default arm,
   since a later version may add one. `Limit` names the limits.
 - `min_length` and `max_length` count the code points of the value that the profile's form makes,
-  and no longer of the text. A text is read in this order: the input ceiling, a lone surrogate, the
-  form, `min_length` and then `max_length` on the value, and the profile. `e` and U+0301 are two
-  code points, `NFC` makes one, and a `max_length` of 1 admits them; 128 soft hyphens under
-  `NFKC_CASEFOLD` are none, and a `min_length` of 1 refuses them. A lone surrogate is refused for
-  itself and never for a length, whatever the options. The message of an
+  and no longer of the text. A text is read in this order: the input ceiling, a lone surrogate,
+  marks in a row, the form, `min_length` and then `max_length` on the value, and the profile. `e`
+  and U+0301 are two code points, `NFC` makes one, and a `max_length` of 1 admits them; 128 soft
+  hyphens under `NFKC_CASEFOLD` are none, and a `min_length` of 1 refuses them. A lone
+  surrogate is refused for itself and never for a length, whatever the options. The message of an
   `IdentifierConstraintError` says `the value`, where it said `the text`
   ([ltr8-io/ltr8-unicode-identifier#30](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/30),
   [#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
