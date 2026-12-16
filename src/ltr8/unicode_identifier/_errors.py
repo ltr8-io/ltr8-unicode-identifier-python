@@ -163,14 +163,23 @@ class IdentifierLimitError(IdentifierParserError):
     safe to log, and holds the figure, an index and words of the library's.
 
     Attributes:
-        limit: Which limit. ``'INPUT_LENGTH'``: the text, counted before its form is applied, is
-            of more than 8,192 code points. It is judged before anything else of the text, whether
-            or not the text is an identifier, and whatever ``max_length`` is.
-        bound: The limit's figure, 8,192 for ``'INPUT_LENGTH'``. It is the bound and nothing of the
-            text.
-        index: Where the limit was passed, in code points, as an ``int``: the 8,193rd code point of
-            the text read. It is into the text that was passed, from its start and not from
-            ``pos``, as every index is where no value is held.
+        limit: Which limit.
+
+            - ``'INPUT_LENGTH'``: the text, counted before its form is applied, is of more than
+              8,192 code points. It is judged before anything else of the text, whether or not the
+              text is an identifier, and whatever ``max_length`` is.
+            - ``'MARKS_IN_A_ROW'``: the text, as it is written and before its form is applied, has
+              more than 30 marks in a row. A mark is a character of ``General_Category`` ``Mn``,
+              ``Mc`` or ``Me``, or U+FF9E or U+FF9F; a ``Default_Ignorable_Code_Point`` that is no
+              mark neither counts nor ends a run, and anything else does. It is judged after the
+              input ceiling and a lone surrogate, and before the form, under every form and
+              whatever the profile and the lengths are.
+        bound: The limit's figure, 8,192 for ``'INPUT_LENGTH'`` and 30 for ``'MARKS_IN_A_ROW'``. It
+            is the bound and nothing of the text.
+        index: Where the limit was passed, in code points, as an ``int``: for ``'INPUT_LENGTH'`` the
+            8,193rd code point of the text read, and for ``'MARKS_IN_A_ROW'`` the first mark of the
+            run. It is into the text that was passed, from its start and not from ``pos``, as every
+            index is where no value is held.
     """
 
     limit: Limit
@@ -183,7 +192,7 @@ class IdentifierLimitError(IdentifierParserError):
         name = plain(limit)
         known = [candidate for candidate in _LIMITS if candidate == name]
         if not known:
-            raise ValueError("the limit is not INPUT_LENGTH")
+            raise ValueError("the limit is neither INPUT_LENGTH nor MARKS_IN_A_ROW")
         held = position(bound, "bound")
         if held < 0:
             raise ValueError("the bound is below 0")
@@ -202,6 +211,11 @@ class IdentifierLimitError(IdentifierParserError):
         raise TypeError("an IdentifierLimitError has no state to set")
 
     def __str__(self) -> str:
+        if self.limit == "MARKS_IN_A_ROW":
+            return (
+                f"the text has more than {self.bound} marks in a row, a limit that no option "
+                f"moves, and the run starts at index {self.index}"
+            )
         return (
             f"the text is of more than {self.bound} code points, the input ceiling that no option "
             f"moves, and the code point at index {self.index} is the first past it"

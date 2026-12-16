@@ -67,6 +67,13 @@ except IdentifierLimitError as error:
 else:
     sys.exit("a text past the input ceiling was read")
 try:
+    parser.parse("q" + "\u0301" * 31)
+except IdentifierLimitError as error:
+    if (error.limit, error.bound, error.index) != ("MARKS_IN_A_ROW", 30, 1):
+        sys.exit(f"refused for {error.limit} {error.bound} at {error.index}")
+else:
+    sys.exit("a text of 31 marks in a row was read")
+try:
     parser.parse("a b")
 except IdentifierSyntaxError as error:
     if (error.rule, error.index) != ("NOT_IDENTIFIER_CHARACTER", 1):

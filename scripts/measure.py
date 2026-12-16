@@ -16,14 +16,16 @@ one does not.
     python scripts/measure.py            the table, and every assertion, time too: run it by hand
     python scripts/measure.py --memory   memory alone, the same on every run: tests, CI and release
     python scripts/measure.py --quick    one run of each, for a check that it still runs
-    python scripts/measure.py --ceiling  the worst case at the input ceiling, in ms, by form
+    python scripts/measure.py --ceiling  the worst texts at the input ceiling, in ms, by form
 
 Memory is deterministic and bounds what a test may hold. Time is the least of a few runs, on the
 machine that runs it, so a ceiling is a multiple and not a duration, and no test or CI step waits
 on a clock. A call that is quadratic in a text shows in the growth of the time of each shape from
 256 bytes to 2048, a shape with itself, which is 8 for a call that is linear and is asserted to be
 no more than 8 times the slack. A host whose own ``unicodedata.normalize`` is quadratic for a run
-of marks is found by timing that call alone, and the calls that normalize are then allowed 128.
+of marks is found by timing that call alone, and the calls that normalize and have no limit on
+marks are then allowed 128. A parser is not one: it refuses more than 30 marks in a row before any
+form, and is held to linear on every host.
 The shapes were chosen where a form expands (U+FDFA is eighteen characters in NFKC), where it
 sorts (a run of marks), where a mark composes backward (Hangul V and T, U+0B3E, U+0F81), and where
 a rule looks around a character (a joiner among marks).
@@ -39,6 +41,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from ltr8.unicode_identifier import (
+    IdentifierLimitError,
     IdentifierParser,
     IdentifierProfile,
     Unicode,
@@ -72,17 +75,15 @@ CEILINGS: dict[str, tuple[float, float]] = {
 }
 # A call is linear where it grows 8 times for a text 8 times as long. Where the host's own
 # ``unicodedata.normalize`` puts a run of marks in order in quadratic time, which 64 times is, the
-# calls that normalize are allowed twice that: CPython 3.12.0, 3.13.0 and 3.14.0 are such hosts.
+# calls that normalize and have no limit on marks are allowed twice that: CPython 3.12.0, 3.13.0
+# and 3.14.0 are such hosts. A parser is none of them: it refuses more than 30 marks in a row before
+# any form, so it is held to linear on every host.
 NORMALIZING = (
-    "parse, default",
     "normalize NFC",
     "normalize NFD",
     "normalize NFKC",
     "normalize NFKD",
     "normalize NFKC_CASEFOLD",
-    "parse, NFKC_CASEFOLD",
-    "parse, NFKC",
-    "parse, ID and NFD",
     "skeleton",
 )
 SLACK = 3.0  # a run on a busy machine may be slower than the quiet one that set the ceilings
@@ -110,6 +111,7 @@ def _shapes(points: bool = False) -> dict[str, Callable[[int], str]]:
         "a, marks 220 then 230": lambda n: "a" + fill("\u0316\u0301", n - 1),
         "a, marks 230 then 220": lambda n: "a" + fill("\u0301\u0316", n - 1),
         "a, marks of falling class": lambda n: "a" + fill("\u0345\u0301\u0316\u0323", n - 1),
+        "U+1F82, 30 of U+0344": lambda n: fill("\u1f82" + "\u0344" * 30, n),
         "a, two blocks of marks": lambda n: (
             "a" + fill("\u0345", (n - 1) // 2) + fill("\u0316", (n - 1) // 2)
         ),
@@ -232,13 +234,13 @@ def ceiling(argv: list[str]) -> int:
     """Times a parser of each form on the worst text of the input ceiling, the best of many runs."""
     repeats = 3 if "--quick" in argv else 50
     texts = {
+        "U+1F82, then 30 of U+0344, repeated": ("\u1f82" + "\u0344" * 30) * (CEILING // 31 + 1),
+        "U+FDFA, repeated": "\ufdfa" * CEILING,
+        "U+1D160, repeated": "\U0001d160" * CEILING,
         "a, then marks of 24 classes, descending": _descending_marks(24),
-        "a, then marks of 2 classes, descending": "a"
-        + "\u0345" * ((CEILING - 1) // 2)
-        + "\u0316" * (CEILING - 1 - (CEILING - 1) // 2),
-        "a, then marks of one class": "a" + "\u0301" * (CEILING - 1),
         "ASCII": "a" * CEILING,
     }
+    texts = {name: text[:CEILING] for name, text in texts.items()}
     assert all(len(text) == CEILING for text in texts.values())
     print(f"Python {sys.version.split()[0]}, Unicode {unicodedata.unidata_version}")
     print(f"a parser, in ms, best of {repeats}, of a text of {CEILING} code points\n")
@@ -250,7 +252,9 @@ def ceiling(argv: list[str]) -> int:
                 IdentifierProfile(normalization=form),  # type: ignore[arg-type]
                 max_length=2048,
             )
-            assert parser.refusal(text) is not None  # no text is over the ceiling, and none reads
+            refusal = parser.refusal(text)
+            assert refusal is not None  # no text is over the ceiling, and none reads
+            assert isinstance(refusal, IdentifierLimitError) == name.startswith("a, then marks")
             cells.append(_time(parser.refusal, text, repeats) / 1e6)
         print(f"{name:42}" + "".join(f"{cell:16.2f}" for cell in cells))
     return 0
@@ -328,8 +332,6 @@ def main(argv: list[str]) -> int:
                     f" {memory * size / 1024:7.1f}KB {memory:6.1f}x   ({label})"
                 )
             time_ceiling, memory_ceiling = CEILINGS[name]
-            if budget == CEILING and sorts_badly and name in NORMALIZING:
-                time_ceiling *= CEILING / BUDGETS[1]  # a quadratic host takes four times as much
             if not memory_only and slow[0] > time_ceiling * SLACK:
                 failures.append(
                     f"{name} at {budget}: {slow[2]} takes {slow[0]:.1f}x, past {time_ceiling}"
@@ -362,8 +364,7 @@ def main(argv: list[str]) -> int:
             )
             growth = seen[(name, worst, CEILING)] / max(seen[(name, worst, BUDGETS[1])], 1000.0)
             print(f"{name:26} {growth:6.1f}x  {worst}")
-            allowed = 32.0 if sorts_badly and name in NORMALIZING else 4 * SLACK
-            if growth > allowed:
+            if growth > 4 * SLACK:
                 failures.append(f"{name}, {worst}, grows {growth:.1f}x from 2048 to {CEILING}")
     for failure in failures:
         print("FAILED:", failure)

@@ -134,15 +134,28 @@ Each is easy to break silently; the test that holds it is named.
   `test_a_length_is_judged_on_the_value_before_the_profile_and_a_minimum_first`).
 - **A text over 8,192 code points is a limit**, an `IdentifierLimitError` with the figure and the
   index of the 8,193rd code point, counted before the form and before anything else of the text. It
-  is judged on the range `pos` and `endpos` give, and its index is into the whole text. The order is
-  the ceiling, a lone surrogate, the form, `min_length` and then `max_length` on the value, and the
-  profile. The reader holds the hub's list of limits to exactly this one
+  is judged on the range `pos` and `endpos` give, and its index is into the whole text. The reader
+  holds the hub's list of limits to exactly this one and the next
   (`test_a_text_over_the_input_ceiling_is_a_limit_at_the_8193rd_code_point`,
   `test_the_input_ceiling_counts_the_text_before_its_form_and_in_code_points`,
   `test_the_input_ceiling_is_judged_before_a_lone_surrogate_and_before_the_form`,
   `test_the_input_ceiling_is_the_ranges_and_its_index_is_into_the_whole_text`,
-  `test_the_hub_lists_exactly_the_one_limit_and_this_port_has_its_kind`,
+  `test_the_hub_lists_exactly_the_two_limits_and_this_port_has_their_kind`,
   `test_each_case_of_the_input_ceiling_is_refused_as_the_limit_with_its_figure_and_index`).
+- **More than 30 marks in a row is a limit**, an `IdentifierLimitError` whose `limit` is
+  `'MARKS_IN_A_ROW'`, `bound` 30 and `index` the run's first mark, in code points of the text
+  passed. The count is of the text as it is written, under every form: a mark is `Mn`, `Mc` or `Me`
+  by the host, or U+FF9E or U+FF9F; a default ignorable that is no mark neither counts nor ends a
+  run. The order is the ceiling, a lone surrogate, the marks, the form, `min_length` and then
+  `max_length` on the value, and the profile (`_long_run` in `_parser.py`;
+  `test_more_than_30_marks_in_a_row_is_a_limit_at_the_first_of_the_run`,
+  `test_a_mark_is_a_character_of_category_mn_mc_or_me_and_u_ff9e_and_u_ff9f`,
+  `test_a_default_ignorable_that_is_no_mark_neither_counts_nor_ends_a_run`,
+  `test_marks_in_a_row_are_judged_under_every_form_and_before_it`,
+  `test_marks_in_a_row_follow_the_ceiling_and_a_lone_surrogate_and_precede_the_rest`,
+  `test_marks_in_a_row_are_counted_in_the_range_and_the_index_is_into_the_whole_text`,
+  `test_each_case_of_marks_in_a_row_is_refused_as_the_limit_with_its_figure_and_index`). It bounds
+  the host's sort to 63 non-starters, so a parser is linear on every host.
 - **The default length is 256 and the upper bound 2,048.**
   `test_the_default_length_is_256_and_the_upper_bound_is_2048`.
 - **A lone surrogate is refused before the form is applied**, and before the value's length, since
