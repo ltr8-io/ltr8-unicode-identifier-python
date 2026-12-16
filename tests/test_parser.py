@@ -3,6 +3,7 @@
 import copy
 import pickle
 import sys
+import unicodedata
 from typing import Any
 
 import pytest
@@ -301,6 +302,126 @@ def test_the_input_ceiling_is_the_ranges_and_its_index_is_into_the_whole_text() 
         wide = "-" + character * (CEILING + 1)
         assert _limit(parser.refusal(wide, 1)) == ("INPUT_LENGTH", 8192, 1 + CEILING)
         assert not isinstance(parser.refusal(wide, 1, 1 + CEILING), IdentifierLimitError)
+
+
+MARK = "\u0301"
+STARTER = "q"
+
+
+def _marks(refusal: object) -> tuple[str, int, int]:
+    assert isinstance(refusal, IdentifierLimitError), refusal
+    assert refusal.limit == "MARKS_IN_A_ROW"
+    return refusal.limit, refusal.bound, refusal.index
+
+
+def test_more_than_30_marks_in_a_row_is_a_limit_at_the_first_of_the_run() -> None:
+    parser = IdentifierParser(IdentifierProfile(continue_base="ID"))
+    assert parser.parse(STARTER + MARK * 30) == STARTER + MARK * 30
+    assert _marks(parser.refusal(STARTER + MARK * 31)) == ("MARKS_IN_A_ROW", 30, 1)
+    assert _marks(parser.refusal(STARTER + MARK * 31 + "a")) == ("MARKS_IN_A_ROW", 30, 1)
+    # Only the first run that passes 30 is the refusal, and a run of 30 before it is none.
+    text = "a" + MARK * 30 + "b" + MARK * 31
+    assert _marks(parser.refusal(text)) == ("MARKS_IN_A_ROW", 30, 32)
+    with pytest.raises(IdentifierLimitError) as raised:
+        parser.parse(STARTER + MARK * 31)
+    assert (raised.value.limit, raised.value.bound, raised.value.index) == ("MARKS_IN_A_ROW", 30, 1)
+    assert parser.try_parse(STARTER + MARK * 31) is None
+    assert not parser.is_valid(STARTER + MARK * 31)
+    # A text that begins with the marks is refused at 0.
+    assert _marks(parser.refusal(MARK * 31)) == ("MARKS_IN_A_ROW", 30, 0)
+
+
+def test_a_mark_is_a_character_of_category_mn_mc_or_me_and_u_ff9e_and_u_ff9f() -> None:
+    parser = IdentifierParser(IdentifierProfile(continue_base="ID"))
+    # A nonspacing mark, a spacing mark, an enclosing mark, and the two half-width marks.
+    for mark in ("\u0301", "\u0903", "\u20dd", "\uff9e", "\uff9f", "\u034f", "\ufe0f"):
+        assert unicodedata.category(mark) in {"Mn", "Mc", "Me", "Lm"}, mark
+        assert _marks(parser.refusal("a" + mark * 31)) == ("MARKS_IN_A_ROW", 30, 1), mark
+        assert not isinstance(parser.refusal("a" + mark * 30), IdentifierLimitError), mark
+    # The three kinds are one run.
+    mixed = "a" + ("\u0301\u0903\u20dd" * 11)[:31]
+    assert _marks(parser.refusal(mixed))[2] == 1
+    # Anything else ends a run: a letter, a digit, a space, a symbol, a control, U+FFFD.
+    for ender in ("b", "1", " ", "+", "\x01", "\ufffd", "\u309b"):
+        text = "a" + (MARK * 20 + ender) * 3
+        assert not isinstance(parser.refusal(text), IdentifierLimitError), repr(ender)
+    # An unassigned code point is none.
+    assert unicodedata.category("\u0378") == "Cn"
+    assert not isinstance(parser.refusal("a" + (MARK * 20 + "\u0378") * 3), IdentifierLimitError)
+
+
+def test_a_default_ignorable_that_is_no_mark_neither_counts_nor_ends_a_run() -> None:
+    parser = IdentifierParser(IdentifierProfile(continue_base="ID"))
+    for ignorable in ("\u00ad", "\u200c", "\u200d", "\u2060", "\u3164", "\U000e0001"):
+        assert unicodedata.category(ignorable) not in {"Mn", "Mc", "Me"}, ignorable
+        # 20 marks, the ignorable, and 11 more: one run of 31, whose first mark is the first.
+        text = "a" + MARK * 20 + ignorable + MARK * 11
+        assert _marks(parser.refusal(text)) == ("MARKS_IN_A_ROW", 30, 1), repr(ignorable)
+        # Many of them between runs of 15 count nothing, and 30 marks are read.
+        spread = "a" + (MARK * 15 + ignorable * 40) + MARK * 15
+        assert not isinstance(parser.refusal(spread), IdentifierLimitError), repr(ignorable)
+        # Ignorables alone make no run, however many.
+        assert not isinstance(parser.refusal("a" + ignorable * 3000), IdentifierLimitError), repr(
+            ignorable
+        )
+    # One that opens a run neither starts it: the run is counted from the first mark.
+    text = "a\u00ad" + MARK * 31
+    assert _marks(parser.refusal(text))[2] == 2
+
+
+def test_marks_in_a_row_are_judged_under_every_form_and_before_it() -> None:
+    text = "a" + MARK * 31
+    for form in ("NONE", "ASCII_CASEFOLD", "NFC", "NFD", "NFKC", "NFKD", "NFKC_CASEFOLD"):
+        parser = IdentifierParser(IdentifierProfile(continue_base="ID", normalization=form))
+        assert _marks(parser.refusal(text)) == ("MARKS_IN_A_ROW", 30, 1), form
+        assert not isinstance(parser.refusal("a" + MARK * 30), IdentifierLimitError), form
+    # The count is of the text as written. U+0344 is one mark, two non-starters, and 16 of them are
+    # read, whose NFD holds 32 marks in a row; NFKC_CASEFOLD takes out U+034F and each counts.
+    nfd = IdentifierParser(IdentifierProfile(continue_base="ID", normalization="NFD"))
+    assert not isinstance(nfd.refusal(STARTER + "\u0344" * 16), IdentifierLimitError)
+    folding = IdentifierParser(IdentifierProfile(continue_base="ID", normalization="NFKC_CASEFOLD"))
+    assert _marks(folding.refusal("a" + "\u034f" * 31)) == ("MARKS_IN_A_ROW", 30, 1)
+    # The form that would compose the marks away does not take them from the count.
+    assert _marks(folding.refusal("a" + "\u0301\u034f" * 16))[2] == 1
+
+
+def test_marks_in_a_row_follow_the_ceiling_and_a_lone_surrogate_and_precede_the_rest() -> None:
+    parser = IdentifierParser(
+        IdentifierProfile(normalization="NFKC_CASEFOLD"), min_length=3, max_length=3
+    )
+    run = "a" + MARK * 31
+    # The input ceiling first, wherever the run stands.
+    assert _limit(parser.refusal(run + "a" * CEILING)) == ("INPUT_LENGTH", 8192, 8192)
+    assert _marks(parser.refusal("a" * (CEILING - len(run)) + run))[2] == CEILING - len(run) + 1
+    # A lone surrogate before the run, after it and between its marks, whatever the run.
+    for text in (LONE + run, run + LONE, "a" + MARK * 15 + LONE + MARK * 16):
+        refusal = parser.refusal(text)
+        assert isinstance(refusal, IdentifierSyntaxError), repr(text)
+    first = parser.refusal(run + LONE)
+    assert isinstance(first, IdentifierSyntaxError) and first.rule == "NOT_IDENTIFIER_CHARACTER"
+    assert first.index == len(run)
+    # Before the value's length and the profile.
+    assert _marks(parser.refusal(run)) == ("MARKS_IN_A_ROW", 30, 1)
+    assert _marks(parser.refusal("1" + MARK * 31)) == ("MARKS_IN_A_ROW", 30, 1)
+    assert _marks(parser.refusal("\u200c" + MARK * 31)) == ("MARKS_IN_A_ROW", 30, 1)
+
+
+def test_marks_in_a_row_are_counted_in_the_range_and_the_index_is_into_the_whole_text() -> None:
+    parser = IdentifierParser(IdentifierProfile(continue_base="ID"))
+    text = "-" * 5 + "a" + MARK * 31 + "-" * 5
+    assert _marks(parser.refusal(text, 5, 5 + 32)) == ("MARKS_IN_A_ROW", 30, 6)
+    assert _marks(parser.refusal(text, 0)) == ("MARKS_IN_A_ROW", 30, 6)
+    # A range that cuts the run short is under the limit, and the marks beyond it are not read.
+    assert not isinstance(parser.refusal(text, 5, 5 + 31), IdentifierLimitError)
+    assert not isinstance(parser.refusal(text, 7), IdentifierLimitError)
+    assert _marks(parser.refusal(text, 6))[2] == 6
+
+
+def test_a_text_of_ascii_or_with_no_run_reads_as_it_did() -> None:
+    parser = IdentifierParser(IdentifierProfile(continue_base="ID"), max_length=2048)
+    assert parser.parse("a" * 2048) == "a" * 2048
+    assert parser.parse("\u00e9" * 2048) == "\u00e9" * 2048
+    assert parser.is_valid(("a" + MARK * 30) * 60)
 
 
 def test_the_default_length_is_256_and_the_upper_bound_is_2048() -> None:

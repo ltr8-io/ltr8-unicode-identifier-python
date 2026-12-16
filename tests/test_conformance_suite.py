@@ -55,12 +55,13 @@ HUB = "LTR8_HUB_UNICODE_IDENTIFIER"
 FAMILIES = {
     "choice-ceiling.json": 38,
     "choice-lengths.json": 101,
+    "choice-marks-in-a-row.json": 234,
     "choice-octets.json": 257,
     "choice-surrogates.json": 39,
     "first-fault.json": 27,
     "forms.json": 238,
     "joiners.json": 107,
-    "long-runs.json": 88,
+    "long-runs.json": 98,
     "no-joiners.json": 11,
     "options.json": 108,
     "profiles.json": 160,
@@ -69,24 +70,24 @@ FAMILIES = {
     "shapes.json": 85,
     "values.json": 74,
 }
-TOTAL = 1_859
+TOTAL = 2_103
 # What the hub's README lists under The capabilities, by the number of cases that mark each.
-CAPABILITIES = {"joiners": 107, "lone_surrogates": 42, "octets": 266}
+CAPABILITIES = {"joiners": 110, "lone_surrogates": 55, "octets": 296}
 # The port reads a ``str``, so it lacks ``octets``. On a host of Unicode 15.0, where U+200C and
 # U+200D are no ``XID_Continue``, it lacks ``joiners`` as well.
 DECLARED: frozenset[str] = frozenset({"octets", "joiners"} if HOST_IS_15_0 else {"octets"})
-SKIPPED = {"octets": 266} | ({"joiners": 107} if HOST_IS_15_0 else {})
+SKIPPED = {"octets": 296} | ({"joiners": 110} if HOST_IS_15_0 else {})
 # The cases that state a length below 0, which an unsigned integer could not hold. This port holds
 # them, and refuses each.
 BELOW_ZERO = 6
-FORMS_OF_THE_SUITE = {"identifier": 1_859}
+FORMS_OF_THE_SUITE = {"identifier": 2_103}
 
 # What the hub's README says of the format.
 
 _LARGEST = 2**53 - 1
 # The limits the hub's README lists, by reason, with each figure. A text over one is refused as a
 # limit, which this port raises as an ``IdentifierLimitError``, and an index is into the text.
-LIMITS = {"INPUT_LENGTH": 8192}
+LIMITS = {"INPUT_LENGTH": 8192, "MARKS_IN_A_ROW": 30}
 _REASONS = {
     "EMPTY": True,
     "NOT_START_CHARACTER": True,
@@ -393,7 +394,7 @@ def test_asks_every_case_there_is() -> None:
     assert report.faults == []
     assert report.failed == {}
     assert report.by_file == FAMILIES
-    assert report.files == len(FAMILIES) == 15
+    assert report.files == len(FAMILIES) == 16
     assert report.cases == TOTAL == sum(FAMILIES.values())
     cases = _cases()
     assert Counter(case.format for case in cases) == FORMS_OF_THE_SUITE
@@ -421,9 +422,11 @@ def test_asks_every_case_there_is() -> None:
     assert len(below) == BELOW_ZERO
     assert all(isinstance(case.outcome, NoParser) for case in below)
     assert all(not marks_of(case) & DECLARED for case in below)
-    # The 42 cases of a lone surrogate are run.
+    # The 55 cases of a lone surrogate are run, but one that holds a joiner on a host of 15.0.
     run = [case for case in cases if not marks_of(case) & DECLARED]
-    assert sum("lone_surrogates" in case.capabilities for case in run) == 42
+    assert sum("lone_surrogates" in case.capabilities for case in run) == (
+        54 if HOST_IS_15_0 else 55
+    )
 
 
 def _hub_limits() -> list[tuple[str, str, int]]:
@@ -447,11 +450,14 @@ def _hub_limits() -> list[tuple[str, str, int]]:
     return rows
 
 
-def test_the_hub_lists_exactly_the_one_limit_and_this_port_has_its_kind() -> None:
+def test_the_hub_lists_exactly_the_two_limits_and_this_port_has_their_kind() -> None:
     # A limit that the hub adds, or one it takes away, is a change of this port's: the reader fails
     # and says so, and does not pass a suite that holds a refusal it does not know.
-    assert _hub_limits() == [("INPUT_LENGTH", "identifier", 8192)]
-    assert LIMITS == {"INPUT_LENGTH": 8192}
+    assert _hub_limits() == [
+        ("INPUT_LENGTH", "identifier", 8192),
+        ("MARKS_IN_A_ROW", "identifier", 30),
+    ]
+    assert LIMITS == {"INPUT_LENGTH": 8192, "MARKS_IN_A_ROW": 30}
     refused = {
         case.outcome.reason
         for case in _cases()
@@ -460,23 +466,47 @@ def test_the_hub_lists_exactly_the_one_limit_and_this_port_has_its_kind() -> Non
     assert refused == set(LIMITS)
 
 
-def test_each_case_of_the_input_ceiling_is_refused_as_the_limit_with_its_figure_and_index() -> None:
-    cases = [c for c in _cases() if isinstance(c.outcome, Refused) and c.outcome.reason in LIMITS]
-    assert len(cases) == 25
-    # The 6 of octets are skipped, since the port reads no octets, and the 19 of a text are run.
-    run = [case for case in cases if not marks_of(case) & DECLARED]
-    assert len(run) == 19 and all(case.text is not None for case in run)
-    for case in run:
+def _of(limit: str) -> list[Case]:
+    return [c for c in _cases() if isinstance(c.outcome, Refused) and c.outcome.reason == limit]
+
+
+def _held_to_the_limit(limit: str, cases: list[Case], figure: int) -> None:
+    """Each case of a text is refused as the limit, with its figure and the index it states."""
+    for case in cases:
         assert isinstance(case.outcome, Refused) and case.outcome.value is None
-        assert case.outcome.index == 8192, case.id
-        text = case.text or ""
-        assert len(text) > 8192
+        assert case.text is not None
         parser = _parser(case.options)
-        refusal = parser.refusal(text)
+        refusal = parser.refusal(case.text)
         assert isinstance(refusal, IdentifierLimitError), case.id
-        assert (refusal.limit, refusal.bound, refusal.index) == ("INPUT_LENGTH", 8192, 8192)
+        assert (refusal.limit, refusal.bound, refusal.index) == (
+            limit,
+            figure,
+            case.outcome.index,
+        ), case.id
         with pytest.raises(IdentifierLimitError):
-            parser.parse(text)
+            parser.parse(case.text)
+
+
+def test_each_case_of_the_input_ceiling_is_refused_as_the_limit_with_its_figure_and_index() -> None:
+    cases = _of("INPUT_LENGTH")
+    assert len(cases) == 32
+    # The 7 of octets are skipped, since the port reads no octets, and the 25 of a text are run.
+    run = [case for case in cases if not marks_of(case) & DECLARED]
+    assert len(run) == 25
+    for case in run:
+        assert isinstance(case.outcome, Refused) and case.outcome.index == 8192, case.id
+        assert len(case.text or "") > 8192, case.id
+    _held_to_the_limit("INPUT_LENGTH", run, 8192)
+
+
+def test_each_case_of_marks_in_a_row_is_refused_as_the_limit_with_its_figure_and_index() -> None:
+    cases = _of("MARKS_IN_A_ROW")
+    # None is of octets. Two hold U+200C or U+200D, which a host of Unicode 15.0 reads otherwise,
+    # and are skipped there.
+    assert len(cases) == 105
+    run = [case for case in cases if not marks_of(case) & DECLARED]
+    assert len(run) == (103 if HOST_IS_15_0 else 105)
+    _held_to_the_limit("MARKS_IN_A_ROW", run, 30)
 
 
 def test_no_test_skips_and_one_that_does_fails(pytester: pytest.Pytester) -> None:
@@ -725,4 +755,4 @@ def test_the_hubs_tool_plants_faults_of_layout_and_the_reader_finds_those_it_rea
     assert len(notes) == 4
     report = run_suite(read_suite(out, FORMATS))
     found = {fault.split(":")[0] for fault in report.faults}
-    assert {"suite", "choice-surrogates.json"} <= found, (notes, report.faults)
+    assert {"suite", "choice-octets.json"} <= found, (notes, report.faults)

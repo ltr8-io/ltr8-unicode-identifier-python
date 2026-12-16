@@ -1,17 +1,19 @@
 """
 The parser of identifiers. It judges a text in the contract's order and refuses for the first
-thing wrong: the text's length against the input ceiling, a lone surrogate, the length of the value
-that the profile's form makes of the text, and then that value, as ``IdentifierProfile.violation``
-judges one. A refusal is made where it is raised and held by no name, since a frame that names it
-is a cycle for the collector.
+thing wrong: the text's length against the input ceiling, a lone surrogate, the marks in a row of
+the text as it is written, the length of the value that the profile's form makes of the text, and
+then that value, as ``IdentifierProfile.violation`` judges one. A refusal is made where it is
+raised and held by no name, since a frame that names it is a cycle for the collector.
 """
 
 import re
 import sys
+import unicodedata
 from typing import Any, Final, NamedTuple, final
 
 from ltr8.unicode_units import is_longer_than_code_points, is_shorter_than_code_points
 
+from . import _properties
 from ._errors import IdentifierConstraintError, IdentifierLimitError, IdentifierSyntaxError
 from ._forms import apply
 from ._profile import IdentifierProfile, judge
@@ -23,6 +25,9 @@ UPPER_BOUND: Final = 2048
 # The most code points of a text, counted before its form: a limit, which no option moves. It guards
 # the cost of the form.
 INPUT_CEILING: Final = 8192
+# The most marks in a row of a text, as it is written: a limit, which no option moves, and the
+# figure of UAX #15's Stream-Safe Text Format. It guards the reordering that a form does.
+MARKS_BOUND: Final = 30
 
 # A lone surrogate is the only character that no UTF-8 encodes.
 _SURROGATE = re.compile("[\\ud800-\\udfff]")
@@ -43,6 +48,37 @@ class _Limit(NamedTuple):
     limit: Limit
     bound: int
     where: int
+
+
+_MARK_CATEGORIES = frozenset({"Mn", "Mc", "Me"})
+# A text of characters below U+0300, which holds no mark, is found by one pass in the regex engine.
+_ABOVE_LATIN = re.compile("[\u0300-\U0010ffff]")
+
+
+def _long_run(part: str) -> int | None:
+    """
+    The index in ``part`` of the first mark of the first run of more than 30 marks, or None.
+
+    A mark is a character of category ``Mn``, ``Mc`` or ``Me`` by the host's Unicode, or U+FF9E or
+    U+FF9F. A ``Default_Ignorable_Code_Point`` that is no mark neither counts nor ends a run, and
+    anything else ends it. The text is read once, from the left.
+    """
+    if part.isascii() or _ABOVE_LATIN.search(part) is None:
+        return None  # no mark is below U+0300, and U+00AD is the only default ignorable there
+    run = 0
+    first = 0
+    for index, character in enumerate(part):
+        if character < "\u0300" and character != "\u00ad":
+            run = 0
+        elif unicodedata.category(character) in _MARK_CATEGORIES or character in "\uff9e\uff9f":
+            if run == 0:
+                first = index
+            run += 1
+            if run > MARKS_BOUND:
+                return first
+        elif not _properties.default_ignorable(character):
+            run = 0
+    return None
 
 
 def _no_subclass(cls: type) -> None:
@@ -79,23 +115,24 @@ class IdentifierParser:
     A parser puts the text in the profile's form and judges what that makes. It answers the value,
     which is the text itself where the text is in the form already, and refuses a text that is no
     identifier with an ``IdentifierSyntaxError``, a value of a length it declines with an
-    ``IdentifierConstraintError``, and a text of more than 8,192 code points with an
-    ``IdentifierLimitError``. That a text reads does not say that the text is an identifier as
-    it stands: ``violation`` of the profile refuses ``E`` and U+0301 in two code points under a
-    profile in NFC, and a parser of that profile reads it. A caller who compares or keeps a name
-    keeps the value, never the text.
+    ``IdentifierConstraintError``, and a text of more than 8,192 code points, or of more than 30
+    marks in a row, with an ``IdentifierLimitError``. That a text reads does not say that the text
+    is an identifier as it stands: ``violation`` of the profile refuses ``E`` and U+0301 in two code
+    points under a profile in NFC, and a parser of that profile reads it. A caller who compares or
+    keeps a name keeps the value, never the text.
 
     A text is judged in this order, and refused for the first that refuses it: its length against
     the input ceiling of 8,192 code points, as it is given and before its form is applied; a lone
-    surrogate; the form, which refuses nothing; the length of the value that the form makes, against
-    ``min_length`` and then ``max_length``; and the value, as ``violation`` judges it. A length is
+    surrogate; more than 30 marks in a row, as the text is written, under every form; the form,
+    which refuses nothing; the length of the value that the form makes, against ``min_length`` and
+    then ``max_length``; and the value, as ``violation`` judges it. A length is
     in code points, a character being one whatever its octets and a lone surrogate one, as
     ltr8-unicode-units counts it. ``min_length`` and ``max_length`` count the value, which the form
     may make shorter or longer than the text: ``E`` and U+0301 are two code points, and ``NFC``
-    makes one. A text reads in time and memory that are linear in it, up to the input ceiling, but
-    for the host's own ``unicodedata.normalize``: on CPython 3.12.0, 3.13.0 and 3.14.0 it is
-    quadratic in a run of marks, and in U+0F81. The input ceiling bounds that, and the README says
-    what it costs.
+    makes one. A text reads in time and memory that are linear in it, up to the input ceiling, and
+    the host's own ``unicodedata.normalize``, which on CPython 3.12.0, 3.13.0 and 3.14.0 is
+    quadratic in a run of marks, is asked of no run of more than 30: a text with more is refused
+    first. The README says what a read costs.
 
     It is immutable, so it may be shared between threads. Two parsers made of the same options,
     once resolved, are equal, and equal parsers answer every text alike: ``max_length=256`` and
@@ -170,6 +207,10 @@ class IdentifierParser:
             return _Syntax(
                 "NOT_START_CHARACTER" if at == start else "NOT_IDENTIFIER_CHARACTER", at, False
             )
+        # More than 30 marks in a row, as the text is written: judged under every form, before it.
+        run = _long_run(part)
+        if run is not None:
+            return _Limit("MARKS_IN_A_ROW", MARKS_BOUND, start + run)
         value = apply(self._profile._form, part)
         # The value's length, which only the form makes known. It is the value and not the text.
         if is_shorter_than_code_points(value, self._min):
@@ -196,7 +237,8 @@ class IdentifierParser:
         into the whole text.
 
         Raises:
-            IdentifierLimitError: if the text is of more than 8,192 code points.
+            IdentifierLimitError: if the text is of more than 8,192 code points, or has more than 30
+                marks in a row.
             IdentifierConstraintError: if the value's length is below ``min_length`` or above
                 ``max_length``.
             IdentifierSyntaxError: if the text is no identifier: a lone surrogate, or what

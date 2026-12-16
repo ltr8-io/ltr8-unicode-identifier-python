@@ -59,7 +59,7 @@ def test_the_examples_answer_as_written() -> None:
         # A comment after anything but an expression would not be checked.
         assert transformer.count == len(re.findall(_STATED.pattern, source, re.MULTILINE))
         stated += transformer.count
-    assert stated == 30
+    assert stated == 31
 
 
 def test_names_every_public_name() -> None:
@@ -74,25 +74,30 @@ def test_states_the_limits_and_the_conformance_counts() -> None:
     with pytest.raises(ValueError, match="above 2048"):
         IdentifierParser(IdentifierProfile(), max_length=2049)
     assert f"{TOTAL:,} cases of {len(FAMILIES)} files" in PROSE
-    assert "runs 1,486 and skips 373: the 266 cases of `octets`" in PROSE
-    assert "the 107 of `joiners`" in PROSE
-    assert "it runs 1,593 and skips the 266" in PROSE
-    assert TOTAL - CAPABILITIES["octets"] - CAPABILITIES["joiners"] == 1_486
-    assert TOTAL - CAPABILITIES["octets"] == 1_593
-    assert "The 19 cases of the input ceiling that are of a text are run" in PROSE
-    assert "the 6 of octets are skipped" in PROSE
+    assert "runs 1,697 and skips 406: the 296 cases of `octets`" in PROSE
+    assert "the 110 of `joiners`" in PROSE
+    assert "it runs 1,807 and skips the 296" in PROSE
+    assert TOTAL - CAPABILITIES["octets"] - CAPABILITIES["joiners"] == 1_697
+    assert TOTAL - CAPABILITIES["octets"] == 1_807
+    assert "The 25 cases of the input ceiling that are of a text are run" in PROSE
+    assert (
+        "and so are the 105 of marks in a row, but the 2 of them that hold a joiner on 3.12"
+        in PROSE
+    )
+    assert "the 7 of octets are skipped" in PROSE
 
 
 def test_states_the_input_ceiling_and_the_cost_of_the_worst_text_at_it() -> None:
     assert "A text over 8,192 code points is a limit" in PROSE
     assert "the input ceiling of 8,192 code points," in PROSE
-    assert "The dearest text at the input ceiling depends on the host." in PROSE
+    assert "More than 30 marks in a row is a limit" in PROSE
+    assert "The dearest text at the input ceiling is U+FDFA under `NFKC`, on every host." in PROSE
     assert "a letter and 8,191 marks in descending runs of their combining classes" in PROSE
-    assert "a linear host is the regression check" in PROSE
-    assert "may grow to 32 from 2,048 to 8,192, where a linear host is held to 12" in PROSE
+    assert "A parser has no such allowance." in PROSE
+    assert "`normalize` and `skeleton` may grow to 128 from 256 to 2,048" in PROSE
     assert "python scripts/measure.py --ceiling" in README
     # The costs it states are each a row of its table, for the two Pythons that CI runs.
-    for row in ("| a letter, marks of 24 classes, descending | 3.12.0 |", "| | 3.15.3 |"):
+    for row in ("| U+1F82, then 30 of U+0344, repeated | 3.12.0 |", "| | 3.15.3 |"):
         assert row in README
 
 
@@ -116,7 +121,9 @@ def test_states_each_ceiling_of_the_costs_it_names() -> None:
     assert "The four parsers are given 256, 2,048 and 8,192 code points" in PROSE
     assert measure["CEILING"] == 8192
     assert "**On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is" in PROSE
-    assert "parse, default" in measure["NORMALIZING"] and "skeleton" in measure["NORMALIZING"]
+    assert "normalize NFC" in measure["NORMALIZING"] and "skeleton" in measure["NORMALIZING"]
+    # A parser refuses a long run of marks before any form, so it has no allowance for a host.
+    assert not any(name.startswith("parse") for name in measure["NORMALIZING"])
     assert set(measure["NORMALIZING"]) <= set(ceilings)
 
 

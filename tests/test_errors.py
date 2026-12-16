@@ -99,6 +99,14 @@ def test_a_limit_error_has_a_limit_a_bound_and_an_index() -> None:
     assert not isinstance(IdentifierSyntaxError("EMPTY", 0), IdentifierLimitError)
     assert not isinstance(IdentifierConstraintError("MIN_LENGTH", 1), IdentifierLimitError)
     assert not hasattr(error, "in_value") and not hasattr(error, "constraint")
+    marks = IdentifierLimitError("MARKS_IN_A_ROW", 30, 7)
+    assert (marks.limit, marks.bound, marks.index) == ("MARKS_IN_A_ROW", 30, 7)
+    assert marks.args == ("MARKS_IN_A_ROW", 30, 7)
+    assert str(marks) == (
+        "the text has more than 30 marks in a row, a limit that no option moves, "
+        "and the run starts at index 7"
+    )
+    assert isinstance(marks, IdentifierParserError) and not hasattr(marks, "in_value")
 
 
 @pytest.mark.parametrize(
@@ -109,6 +117,7 @@ def test_a_limit_error_has_a_limit_a_bound_and_an_index() -> None:
         IdentifierConstraintError("MIN_LENGTH", 3),
         IdentifierLimitError("INPUT_LENGTH", 8192, 8192),
         IdentifierLimitError("INPUT_LENGTH", 8192, 10_000),
+        IdentifierLimitError("MARKS_IN_A_ROW", 30, 1),
     ],
 )
 def test_an_error_pickles_and_copies_by_its_constructor(error: IdentifierParserError) -> None:
@@ -130,6 +139,9 @@ def test_an_error_pickles_and_copies_by_its_constructor(error: IdentifierParserE
         (IdentifierConstraintError, ("MAX_LENGTH", True)),
         (IdentifierLimitError, ("MAX_LENGTH", 8192, 8192)),
         (IdentifierLimitError, ("INPUT", 8192, 8192)),
+        (IdentifierLimitError, ("MARKS", 30, 1)),
+        (IdentifierLimitError, ("MARKS_IN_A_ROW", -1, 1)),
+        (IdentifierLimitError, ("MARKS_IN_A_ROW", 30, -1)),
         (IdentifierLimitError, (b"INPUT_LENGTH", 8192, 8192)),
         (IdentifierLimitError, ("INPUT_LENGTH", -1, 8192)),
         (IdentifierLimitError, ("INPUT_LENGTH", 8192, -1)),
@@ -251,6 +263,22 @@ def test_a_refusal_of_a_length_holds_nothing_of_the_text(text: str) -> None:
     for reached in _texts_reached(refusal):
         assert not _holds_a_piece(reached), reached
     assert not _holds_a_piece(repr(refusal)) and not _holds_a_piece(str(refusal))
+
+
+@pytest.mark.parametrize("mark", ["\u0301", "\u0f81", "\U0001d167", "\uff9e"])
+def test_a_refusal_of_marks_in_a_row_holds_nothing_of_the_text(mark: str) -> None:
+    refusal = PARSER.refusal("a" + mark * 31)
+    assert isinstance(refusal, IdentifierLimitError)
+    assert (refusal.limit, refusal.bound, refusal.index) == ("MARKS_IN_A_ROW", 30, 1)
+    assert refusal.__context__ is None and refusal.__cause__ is None
+    for reached in _texts_reached(refusal):
+        assert mark not in str(reached), reached
+    shown = [str(refusal), repr(refusal), *map(repr, refusal.args), repr(vars(refusal))]
+    for spelling in _spellings(mark):
+        if not spelling.isdigit():
+            assert all(spelling not in item for item in shown), (spelling, shown)
+    for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+        assert mark.encode("utf-8") not in pickle.dumps(refusal, protocol)
 
 
 @pytest.mark.parametrize("character", ["\u00e9", "\u5bc6", "\U0001f9e8", "\ud835"])

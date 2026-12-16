@@ -20,11 +20,24 @@ in every port; its patch is this port's own.
   `IdentifierConstraintError` says `the value`, where it said `the text`
   ([ltr8-io/ltr8-unicode-identifier#30](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/30),
   [#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
-- The dearest text at the input ceiling depends on the host. On CPython 3.12.0, whose sort is
-  quadratic, it is a letter and 8,191 marks in descending runs of 24 combining classes, or U+0F81
-  repeated: 64 to 66 ms under any form that normalizes. On 3.15.3 it is U+FDFA under `NFKC`, about
-  5 ms. `python scripts/measure.py --ceiling` times the marks, and the README states the figures.
-  The conformance suite is read at hub commit `627fdd6`.
+- More than 30 marks in a row, counted in the text as it is written and before any form, is refused
+  as a limit: an `IdentifierLimitError` whose `limit` is `'MARKS_IN_A_ROW'`, `bound` 30 and
+  `index` that of the run's first mark, in code points of the text passed. A mark is a character
+  of category `Mn`, `Mc` or `Me` of the host's Unicode, or U+FF9E or U+FF9F; a
+  `Default_Ignorable_Code_Point` that is no mark neither counts nor ends a run, and anything else
+  ends it. No option moves it, and it holds under every form, `NONE` and `ASCII_CASEFOLD` among
+  them. A text is judged for the input ceiling, then a lone surrogate, then marks in a row, then
+  the form. `Limit` gains `'MARKS_IN_A_ROW'`; a caller that matches every limit keeps a default arm
+  ([ltr8-io/ltr8-unicode-identifier#34](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/34)).
+- The dearest text at the input ceiling no longer depends on the host's sort. On CPython 3.12.0,
+  whose sort is quadratic, it was a letter and 8,191 marks in descending runs of 24 combining
+  classes, or U+0F81 repeated: 64 to 66 ms under any form that normalizes. That text is refused
+  now, in 0.02 ms, and no sort is over more than 63 non-starters in a row. The dearest is U+FDFA
+  under `NFKC`, about 6.7 ms on 3.12.0 and 6.5 ms on 3.15.3. `python scripts/measure.py --ceiling`
+  times U+1F82 followed by 30 of U+0344, repeated, which reaches 63, and the README states the
+  figures. A parser is held to linear time on every host, and `normalize`, `skeleton`, `violation`
+  and `is_normalized`, which have no limit on marks, still carry the host's cost. The conformance
+  suite is read at hub commit `4e45e04`.
 - The base of every refusal is `IdentifierParserError`, a `ValueError`, named after the parser that
   raises it, and no longer `IdentifierError`. It is an `IdentifierSyntaxError`, an
   `IdentifierConstraintError` or an `IdentifierLimitError`, and no other; a later version may add a
