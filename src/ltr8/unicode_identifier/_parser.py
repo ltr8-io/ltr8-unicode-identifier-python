@@ -32,7 +32,7 @@ class _Syntax(NamedTuple):
 
 class _Constraint(NamedTuple):
     constraint: Constraint
-    limit: int
+    bound: int
 
 
 def _no_subclass(cls: type) -> None:
@@ -245,4 +245,4 @@ def _parser(profile: IdentifierProfile, min_length: int, max_length: int) -> Ide
 def _error(result: _Syntax | _Constraint) -> IdentifierSyntaxError | IdentifierConstraintError:
     if isinstance(result, _Syntax):
         return IdentifierSyntaxError(result.rule, result.where, result.in_value)
-    return IdentifierConstraintError(result.constraint, result.limit)
+    return IdentifierConstraintError(result.constraint, result.bound)

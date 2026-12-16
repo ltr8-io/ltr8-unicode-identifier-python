@@ -9,8 +9,8 @@ import pytest
 
 from ltr8.unicode_identifier import (
     IdentifierConstraintError,
-    IdentifierError,
     IdentifierParser,
+    IdentifierParserError,
     IdentifierProfile,
     IdentifierSyntaxError,
     normalize,
@@ -33,7 +33,7 @@ def test_the_four_entry_points_agree() -> None:
         parsed: Any
         try:
             parsed = DEFAULT.parse(text)
-        except IdentifierError as error:
+        except IdentifierParserError as error:
             parsed = error
         tried = DEFAULT.try_parse(text)
         refusal = DEFAULT.refusal(text)
@@ -113,10 +113,10 @@ def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
         assert parser.parse(character * limit) == character * limit
         over = parser.refusal(character * (limit + 1))
         assert isinstance(over, IdentifierConstraintError)
-        assert (over.constraint, over.limit) == ("MAX_LENGTH", limit)
+        assert (over.constraint, over.bound) == ("MAX_LENGTH", limit)
         under = least.refusal(character * (limit - 1))
         assert isinstance(under, IdentifierConstraintError)
-        assert (under.constraint, under.limit) == ("MIN_LENGTH", limit)
+        assert (under.constraint, under.bound) == ("MIN_LENGTH", limit)
         assert least.refusal(character * limit) is None
         assert isinstance(least.refusal(character * (limit + 1)), IdentifierConstraintError)
     # A lone surrogate is one, and is refused for itself and not for its length until the limit is
@@ -128,7 +128,7 @@ def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
     assert isinstance(least.refusal("a" + LONE * (limit - 1)), IdentifierSyntaxError)
     short = IdentifierParser(IdentifierProfile(), min_length=3).refusal("ab")
     assert isinstance(short, IdentifierConstraintError)
-    assert (short.constraint, short.limit) == ("MIN_LENGTH", 3)
+    assert (short.constraint, short.bound) == ("MIN_LENGTH", 3)
 
 
 def test_a_part_of_a_larger_text_is_held_to_its_own_length_in_code_points() -> None:
@@ -263,5 +263,5 @@ def test_a_parser_with_a_least_length_keeps_it_through_a_pickle_and_a_copy() -> 
         assert remade.profile == parser.profile
         refused = remade.refusal("ab")
         assert isinstance(refused, IdentifierConstraintError)
-        assert (refused.constraint, refused.limit) == ("MIN_LENGTH", 3)
+        assert (refused.constraint, refused.bound) == ("MIN_LENGTH", 3)
         assert remade.refusal("a" * 101) is not None and remade.is_valid("abc")
