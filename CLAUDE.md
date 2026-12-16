@@ -7,7 +7,7 @@ is private:
 |---|---|
 | `_profile.py` | `IdentifierProfile`, `Violation`, `IncoherentProfileError`, and the judgement of a text by a profile |
 | `_parser.py` | `IdentifierParser`: the order a read judges in, the range `pos` and `endpos` give, the refusal |
-| `_errors.py` | `IdentifierSyntaxError` and `IdentifierConstraintError`, whose messages hold numbers and words of the library's alone |
+| `_errors.py` | `IdentifierSyntaxError`, `IdentifierConstraintError` and `IdentifierLimitError`, whose messages hold numbers and words of the library's alone |
 | `_unicode.py` | `Unicode`, `ConfusableScope`, `Collision`: UTS #39's skeletons, confusables, scripts and restriction levels, of a version |
 | `_joiners.py` | Where a U+200C or U+200D may stand, UTS #39 section 3.1.1.1 |
 | `_forms.py` | The seven forms; `NFKC_CASEFOLD` is a translate table over the host's `NFD` and `NFC` |
@@ -126,14 +126,28 @@ Each is easy to break silently; the test that holds it is named.
 - **An index is an `int` for every refusal of a text**, in code points, and says by `in_value`
   whether it is into the value that the form made. `test_an_index_is_an_int_for_every_rule`,
   `test_a_form_that_changes_the_text_gives_an_index_into_its_value`.
-- **A length is in code points and is judged first**, a lone surrogate being one, as
-  ltr8-unicode-units counts it. A limit is held at, one under and one over, for characters of one to
-  four octets (`test_a_length_is_in_code_points_whatever_the_octets_of_each`,
-  `test_a_length_is_judged_before_anything_else_and_a_minimum_first`).
+- **A length is in code points**, a lone surrogate being one, as ltr8-unicode-units counts it.
+  `min_length` and `max_length` count the value that the form makes, and are judged after the form
+  and before the profile; a limit is held at, one under and one over, for characters of one to four
+  octets (`test_a_length_is_in_code_points_whatever_the_octets_of_each`,
+  `test_a_length_counts_the_value_that_the_form_makes_and_not_the_text`,
+  `test_a_length_is_judged_on_the_value_before_the_profile_and_a_minimum_first`).
+- **A text over 8,192 code points is a limit**, an `IdentifierLimitError` with the figure and the
+  index of the 8,193rd code point, counted before the form and before anything else of the text. It
+  is judged on the range `pos` and `endpos` give, and its index is into the whole text. The order is
+  the ceiling, a lone surrogate, the form, `min_length` and then `max_length` on the value, and the
+  profile. The reader holds the hub's list of limits to exactly this one
+  (`test_a_text_over_the_input_ceiling_is_a_limit_at_the_8193rd_code_point`,
+  `test_the_input_ceiling_counts_the_text_before_its_form_and_in_code_points`,
+  `test_the_input_ceiling_is_judged_before_a_lone_surrogate_and_before_the_form`,
+  `test_the_input_ceiling_is_the_ranges_and_its_index_is_into_the_whole_text`,
+  `test_the_hub_lists_exactly_the_one_limit_and_this_port_has_its_kind`,
+  `test_each_case_of_the_input_ceiling_is_refused_as_the_limit_with_its_figure_and_index`).
 - **The default length is 256 and the upper bound 2,048.**
   `test_the_default_length_is_256_and_the_upper_bound_is_2048`.
-- **A lone surrogate is refused before the form is applied.**
-  `test_a_lone_surrogate_is_refused_before_the_form_is_applied`.
+- **A lone surrogate is refused before the form is applied**, and before the value's length, since
+  it has no value. `test_a_lone_surrogate_is_refused_before_the_form_is_applied`,
+  `test_a_lone_surrogate_is_refused_before_the_length_of_the_value`.
 - **A subclass of `str` is read as the `str` it holds**, and so is an `int` option.
   `test_a_str_subclass_is_taken_as_the_str_it_holds`,
   `test_an_option_given_as_an_int_subclass_is_held_as_the_int`.

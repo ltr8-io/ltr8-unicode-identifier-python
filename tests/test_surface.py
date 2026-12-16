@@ -17,12 +17,14 @@ SURFACE = {
     "ConfusableScope",
     "Constraint",
     "IdentifierConstraintError",
+    "IdentifierLimitError",
     "IdentifierParser",
     "IdentifierParserError",
     "IdentifierProfile",
     "IdentifierSyntaxError",
     "IncoherentProfileError",
     "JoiningType",
+    "Limit",
     "Normalization",
     "RESTRICTION_LEVELS",
     "RestrictionLevel",
@@ -142,6 +144,7 @@ def test_a_name_of_a_type_is_a_literal_with_the_names_the_library_takes() -> Non
     )
     assert (library.ZWNJ, library.ZWJ) == ("\u200c", "\u200d")
     assert typing.get_args(library.Constraint) == ("MIN_LENGTH", "MAX_LENGTH")
+    assert typing.get_args(library.Limit) == ("INPUT_LENGTH",)
 
 
 def test_the_licences_are_the_same_bytes_in_the_package_and_beside_it() -> None:

@@ -9,6 +9,7 @@ import pytest
 
 from ltr8.unicode_identifier import (
     IdentifierConstraintError,
+    IdentifierLimitError,
     IdentifierParser,
     IdentifierParserError,
     IdentifierProfile,
@@ -119,13 +120,17 @@ def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
         assert (under.constraint, under.bound) == ("MIN_LENGTH", limit)
         assert least.refusal(character * limit) is None
         assert isinstance(least.refusal(character * (limit + 1)), IdentifierConstraintError)
-    # A lone surrogate is one, and is refused for itself and not for its length until the limit is
-    # past: `a` and three of them are four.
-    fits = parser.refusal("a" + LONE * (limit - 1))
-    assert isinstance(fits, IdentifierSyntaxError) and fits.index == 1
-    assert isinstance(parser.refusal("a" + LONE * limit), IdentifierConstraintError)
-    assert isinstance(least.refusal("a" + LONE * (limit - 2)), IdentifierConstraintError)
-    assert isinstance(least.refusal("a" + LONE * (limit - 1)), IdentifierSyntaxError)
+    # A lone surrogate is one, and has no value, so it is refused for itself and never for a length:
+    # a text of `a` and one, and of `a` and as many as the limit, are refused alike.
+    for count in (limit - 2, limit - 1, limit, limit + 5):
+        for each in (parser, least):
+            refused = each.refusal("a" + LONE * count)
+            assert isinstance(refused, IdentifierSyntaxError)
+            assert (refused.rule, refused.index, refused.in_value) == (
+                "NOT_IDENTIFIER_CHARACTER",
+                1,
+                False,
+            )
     short = IdentifierParser(IdentifierProfile(), min_length=3).refusal("ab")
     assert isinstance(short, IdentifierConstraintError)
     assert (short.constraint, short.bound) == ("MIN_LENGTH", 3)
@@ -139,17 +144,163 @@ def test_a_part_of_a_larger_text_is_held_to_its_own_length_in_code_points() -> N
     assert isinstance(parser.refusal(text, 2, 6), IdentifierConstraintError)
 
 
-def test_a_length_is_judged_before_anything_else_and_a_minimum_first() -> None:
+def test_a_length_is_judged_on_the_value_before_the_profile_and_a_minimum_first() -> None:
     parser = IdentifierParser(IdentifierProfile(), min_length=5, max_length=5)
     for text, constraint in (("1", "MIN_LENGTH"), ("1" * 9, "MAX_LENGTH"), ("", "MIN_LENGTH")):
         refusal = parser.refusal(text)
         assert isinstance(refusal, IdentifierConstraintError)
         assert refusal.constraint == constraint
-    # A length is the text's before the form: e and U+0301 are two code points, and the one that
-    # NFC makes of them is one.
+    # A text under the least is refused for it, and a least is asked before a greatest.
+    crossed = IdentifierParser(IdentifierProfile(), min_length=3, max_length=3)
+    short = crossed.refusal("12")
+    assert isinstance(short, IdentifierConstraintError) and short.constraint == "MIN_LENGTH"
+
+
+def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> None:
+    # e and U+0301 are two code points of the text, and NFC makes one of them: a greatest of 1
+    # admits them, and a least of 2 does not.
     one = IdentifierParser(IdentifierProfile(), max_length=1)
-    assert isinstance(one.refusal("e\u0301"), IdentifierConstraintError)
-    assert one.refusal("\u00e9") is None
+    assert one.parse("e\u0301") == "\u00e9" and one.refusal("\u00e9") is None
+    two = IdentifierParser(IdentifierProfile(), min_length=2)
+    refusal = two.refusal("e\u0301")
+    assert isinstance(refusal, IdentifierConstraintError)
+    assert (refusal.constraint, refusal.bound) == ("MIN_LENGTH", 2)
+    assert two.refusal("\u00e9\u00e9") is None
+    # The other way: one code point that NFD makes two.
+    nfd = IdentifierProfile(normalization="NFD")
+    assert IdentifierParser(nfd, max_length=2).parse("\u00e9") == "e\u0301"
+    assert IdentifierParser(nfd, min_length=2).is_valid("\u00e9")
+    over = IdentifierParser(nfd, max_length=1).refusal("\u00e9")
+    assert isinstance(over, IdentifierConstraintError) and over.constraint == "MAX_LENGTH"
+    # A text of 128 soft hyphens has no value under NFKC_CASEFOLD: a least of 1 refuses it, and
+    # with none it is empty.
+    folding = IdentifierProfile(normalization="NFKC_CASEFOLD")
+    hyphens = "\u00ad" * 128
+    short = IdentifierParser(folding, min_length=1).refusal(hyphens)
+    assert isinstance(short, IdentifierConstraintError) and short.constraint == "MIN_LENGTH"
+    empty = IdentifierParser(folding).refusal(hyphens)
+    assert isinstance(empty, IdentifierSyntaxError) and empty.rule == "EMPTY"
+    # Soft hyphens past the greatest are no length of a value that holds none of them.
+    assert IdentifierParser(folding, max_length=4).parse("ab" + hyphens + "cd") == "abcd"
+    # A text over the greatest that its form shortens is read, and one that it lengthens is not.
+    assert IdentifierParser(folding, max_length=1).parse("\u00ad" * 300 + "A") == "a"
+    stretched = IdentifierParser(IdentifierProfile(normalization="NFKC"), max_length=17)
+    refusal = stretched.refusal("\ufdfa")
+    assert isinstance(refusal, IdentifierConstraintError) and refusal.constraint == "MAX_LENGTH"
+    assert len(normalize("NFKC", "\ufdfa")) == 18
+    # At the 18 it makes, the length is no fault, and the profile refuses the spaces in it.
+    fits = IdentifierParser(IdentifierProfile(normalization="NFKC"), max_length=18)
+    refused = fits.refusal("\ufdfa")
+    assert isinstance(refused, IdentifierSyntaxError) and refused.in_value
+
+
+def test_a_value_is_judged_for_its_length_before_the_profile_judges_it() -> None:
+    parser = IdentifierParser(IdentifierProfile(), max_length=3)
+    refusal = parser.refusal("1111")
+    assert isinstance(refusal, IdentifierConstraintError) and refusal.constraint == "MAX_LENGTH"
+    refusal = parser.refusal("111")
+    assert isinstance(refusal, IdentifierSyntaxError) and refusal.rule == "NOT_START_CHARACTER"
+
+
+def test_a_lone_surrogate_is_refused_before_the_length_of_the_value() -> None:
+    # The form could hide it: U+D835, U+200C, U+DC00 are no pair, and NFKC_CASEFOLD removes the
+    # joiner. Neither a least nor a greatest is asked of a text that has no value.
+    parser = IdentifierParser(
+        IdentifierProfile(normalization="NFKC_CASEFOLD"), min_length=2, max_length=2
+    )
+    for text, index in (("\ud835\u200c\udc00", 0), ("a\ud835b", 1), ("abc\ud835", 3)):
+        refusal = parser.refusal(text)
+        assert isinstance(refusal, IdentifierSyntaxError), text
+        assert (refusal.index, refusal.in_value) == (index, False)
+
+
+CEILING = 8192
+
+
+def _limit(refusal: object) -> tuple[str, int, int]:
+    assert isinstance(refusal, IdentifierLimitError), refusal
+    return refusal.limit, refusal.bound, refusal.index
+
+
+def test_a_text_over_the_input_ceiling_is_a_limit_at_the_8193rd_code_point() -> None:
+    top = IdentifierParser(IdentifierProfile(), max_length=2048)
+    for text in ("a" * CEILING, "a" * (CEILING - 1)):
+        assert top.refusal(text) is not None and not isinstance(
+            top.refusal(text), IdentifierLimitError
+        )
+    assert _limit(top.refusal("a" * (CEILING + 1))) == ("INPUT_LENGTH", 8192, 8192)
+    assert _limit(top.refusal("a" * 100_000)) == ("INPUT_LENGTH", 8192, 8192)
+    with pytest.raises(IdentifierLimitError) as raised:
+        top.parse("a" * (CEILING + 1))
+    assert (raised.value.limit, raised.value.bound, raised.value.index) == (
+        "INPUT_LENGTH",
+        8192,
+        8192,
+    )
+    assert top.try_parse("a" * (CEILING + 1)) is None
+    assert not top.is_valid("a" * (CEILING + 1))
+    assert isinstance(raised.value, IdentifierParserError)
+
+
+def test_the_input_ceiling_is_no_multiple_of_the_greatest_length_and_no_option_moves_it() -> None:
+    for greatest in (1, 256, 2048):
+        parser = IdentifierParser(IdentifierProfile(), max_length=greatest)
+        assert _limit(parser.refusal("a" * (CEILING + 1))) == ("INPUT_LENGTH", 8192, 8192)
+        # At the ceiling it is the greatest length that refuses, and not the ceiling.
+        at = parser.refusal("a" * CEILING)
+        assert isinstance(at, IdentifierConstraintError) and at.constraint == "MAX_LENGTH"
+    # And with a least, which is judged on the value after the ceiling.
+    least = IdentifierParser(IdentifierProfile(), min_length=2048, max_length=2048)
+    assert isinstance(least.refusal("a" * CEILING), IdentifierConstraintError)
+    assert _limit(least.refusal("a" * (CEILING + 1)))[0] == "INPUT_LENGTH"
+
+
+def test_the_input_ceiling_counts_the_text_before_its_form_and_in_code_points() -> None:
+    folding = IdentifierParser(IdentifierProfile(normalization="NFKC_CASEFOLD"))
+    # 8,191 soft hyphens and a letter are read, and 8,192 and a letter are not.
+    assert folding.parse("\u00ad" * (CEILING - 1) + "A") == "a"
+    assert _limit(folding.refusal("\u00ad" * CEILING + "A")) == ("INPUT_LENGTH", 8192, 8192)
+    # A text that its form makes short is over the ceiling, and one that its form makes long is not
+    # for that: 8,192 of U+0301 are under it whatever NFD does, and U+FDFA is 18 in NFKC.
+    compat = IdentifierParser(IdentifierProfile(normalization="NFKC"), max_length=2048)
+    far = compat.refusal("\ufdfa" * CEILING)
+    assert isinstance(far, IdentifierConstraintError) and far.constraint == "MAX_LENGTH"
+    assert _limit(compat.refusal("\ufdfa" * (CEILING + 1)))[2] == 8192
+    # A character is one code point whatever its octets, and a lone surrogate is one.
+    parser = IdentifierParser(IdentifierProfile(), max_length=2048)
+    for character in ("a", "\u00e9", "\u4e00", "\U00020000", LONE):
+        assert not isinstance(parser.refusal(character * CEILING), IdentifierLimitError)
+        assert _limit(parser.refusal(character * (CEILING + 1))) == ("INPUT_LENGTH", 8192, 8192)
+
+
+def test_the_input_ceiling_is_judged_before_a_lone_surrogate_and_before_the_form() -> None:
+    parser = IdentifierParser(IdentifierProfile(normalization="NFKC_CASEFOLD"))
+    assert _limit(parser.refusal(LONE + "a" * CEILING)) == ("INPUT_LENGTH", 8192, 8192)
+    assert _limit(parser.refusal("a" * CEILING + LONE)) == ("INPUT_LENGTH", 8192, 8192)
+    # Under it, the lone surrogate is refused for itself.
+    first = parser.refusal(LONE + "a" * (CEILING - 1))
+    assert isinstance(first, IdentifierSyntaxError) and first.rule == "NOT_START_CHARACTER"
+    last = parser.refusal("a" * (CEILING - 1) + LONE)
+    assert isinstance(last, IdentifierSyntaxError) and last.index == CEILING - 1
+    # The text's own length is asked, whatever the value would be: a text that is no identifier.
+    assert _limit(parser.refusal("1" * (CEILING + 1))) == ("INPUT_LENGTH", 8192, 8192)
+
+
+def test_the_input_ceiling_is_the_ranges_and_its_index_is_into_the_whole_text() -> None:
+    parser = IdentifierParser(IdentifierProfile(), max_length=2048)
+    text = "-" * 5 + "a" * (CEILING + 1) + "-" * 5
+    assert _limit(parser.refusal(text, 5, 5 + CEILING + 1)) == ("INPUT_LENGTH", 8192, 5 + CEILING)
+    assert _limit(parser.refusal(text, 4, 5 + CEILING + 1)) == ("INPUT_LENGTH", 8192, 4 + CEILING)
+    assert _limit(parser.refusal(text, 0)) == ("INPUT_LENGTH", 8192, CEILING)
+    # A part of the larger text at the ceiling is not over it, though the whole is.
+    at = parser.refusal(text, 5, 5 + CEILING)
+    assert isinstance(at, IdentifierConstraintError)
+    assert not isinstance(parser.refusal(text, 6, 6 + CEILING), IdentifierLimitError)
+    # A character of four octets is one code point of the range, and so is a lone surrogate.
+    for character in ("\U0001f600", LONE):
+        wide = "-" + character * (CEILING + 1)
+        assert _limit(parser.refusal(wide, 1)) == ("INPUT_LENGTH", 8192, 1 + CEILING)
+        assert not isinstance(parser.refusal(wide, 1, 1 + CEILING), IdentifierLimitError)
 
 
 def test_the_default_length_is_256_and_the_upper_bound_is_2048() -> None:

@@ -42,6 +42,7 @@ import sys
 
 import ltr8.unicode_identifier
 from ltr8.unicode_identifier import (
+    IdentifierLimitError,
     IdentifierParser,
     IdentifierProfile,
     IdentifierSyntaxError,
@@ -58,6 +59,13 @@ if parser.parse("ABC") != "abc":
     sys.exit("the form was not applied")
 if IdentifierParser(IdentifierProfile(), max_length=3).is_valid("abcd"):
     sys.exit("a text past max_length was read")
+try:
+    parser.parse("a" * 8193)
+except IdentifierLimitError as error:
+    if (error.limit, error.bound, error.index) != ("INPUT_LENGTH", 8192, 8192):
+        sys.exit(f"refused for {error.limit} {error.bound} at {error.index}")
+else:
+    sys.exit("a text past the input ceiling was read")
 try:
     parser.parse("a b")
 except IdentifierSyntaxError as error:

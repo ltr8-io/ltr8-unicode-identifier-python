@@ -59,7 +59,7 @@ def test_the_examples_answer_as_written() -> None:
         # A comment after anything but an expression would not be checked.
         assert transformer.count == len(re.findall(_STATED.pattern, source, re.MULTILINE))
         stated += transformer.count
-    assert stated == 28
+    assert stated == 30
 
 
 def test_names_every_public_name() -> None:
@@ -74,11 +74,23 @@ def test_states_the_limits_and_the_conformance_counts() -> None:
     with pytest.raises(ValueError, match="above 2048"):
         IdentifierParser(IdentifierProfile(), max_length=2049)
     assert f"{TOTAL:,} cases of {len(FAMILIES)} files" in PROSE
-    assert "runs 1,446 and skips 364: the 257 cases of `octets`" in PROSE
+    assert "runs 1,486 and skips 373: the 266 cases of `octets`" in PROSE
     assert "the 107 of `joiners`" in PROSE
-    assert "it runs 1,553 and skips the 257" in PROSE
-    assert TOTAL - CAPABILITIES["octets"] - CAPABILITIES["joiners"] == 1_446
-    assert TOTAL - CAPABILITIES["octets"] == 1_553
+    assert "it runs 1,593 and skips the 266" in PROSE
+    assert TOTAL - CAPABILITIES["octets"] - CAPABILITIES["joiners"] == 1_486
+    assert TOTAL - CAPABILITIES["octets"] == 1_593
+    assert "The 19 cases of the input ceiling that are of a text are run" in PROSE
+    assert "the 6 of octets are skipped" in PROSE
+
+
+def test_states_the_input_ceiling_and_the_cost_of_the_worst_text_at_it() -> None:
+    assert "A text over 8,192 code points is a limit" in PROSE
+    assert "the input ceiling of 8,192 code points," in PROSE
+    assert "a letter and 8,191 marks in descending runs of their combining classes" in PROSE
+    assert "python scripts/measure.py --ceiling" in README
+    # The costs it states are each a row of its table, for the two Pythons that CI runs.
+    for row in ("| a letter, marks of 24 classes, descending | 3.12.0 |", "| | 3.15.3 |"):
+        assert row in README
 
 
 def test_states_the_unicode_version_of_each_python() -> None:
@@ -98,7 +110,8 @@ def test_states_each_ceiling_of_the_costs_it_names() -> None:
     assert len(ceilings) == 16
     shapes = len(measure["_shapes"]())
     assert f"tries {shapes} shapes of text at 256 and at 2,048 for each of 16" in PROSE
-    assert "The four parsers are given 256 and 2,048 code points" in PROSE
+    assert "The four parsers are given 256, 2,048 and 8,192 code points" in PROSE
+    assert measure["CEILING"] == 8192
     assert "**On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is" in PROSE
     assert "parse, default" in measure["NORMALIZING"] and "skeleton" in measure["NORMALIZING"]
     assert set(measure["NORMALIZING"]) <= set(ceilings)
