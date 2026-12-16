@@ -251,10 +251,10 @@ hub's `docs/differences.md` says so.
 ## Conformance
 
 The tests run the hub's stated cases, `conformance/cases/` at the commit
-`scripts/fetch-references.sh` pins: 2,103 cases of 16 files. On Python 3.12 the suite runs 1,697 and
+`scripts/fetch-references.sh` pins: 2,211 cases of 16 files. On Python 3.12 the suite runs 1,805 and
 skips 406: the 296 cases of `octets`, which a `str` has none of, and the 110 of `joiners`, which a
-host of Unicode 15.0 reads otherwise. On 3.13, 3.14 and 3.15 it runs 1,807 and skips the 296. The 25
-cases of the input ceiling that are of a text are run, and so are the 105 of marks in a row, but the
+host of Unicode 15.0 reads otherwise. On 3.13, 3.14 and 3.15 it runs 1,915 and skips the 296. The 25
+cases of the input ceiling that are of a text are run, and so are the 117 of marks in a row, but the
 2 of them that hold a joiner on 3.12; each is held to its limit's kind with its figure and its
 index, and the 7 of octets are skipped. The
 tests also compare the tables with the hub's data files, which `scripts/generate_tables.py` reads to

@@ -74,14 +74,14 @@ def test_states_the_limits_and_the_conformance_counts() -> None:
     with pytest.raises(ValueError, match="above 2048"):
         IdentifierParser(IdentifierProfile(), max_length=2049)
     assert f"{TOTAL:,} cases of {len(FAMILIES)} files" in PROSE
-    assert "runs 1,697 and skips 406: the 296 cases of `octets`" in PROSE
+    assert "runs 1,805 and skips 406: the 296 cases of `octets`" in PROSE
     assert "the 110 of `joiners`" in PROSE
-    assert "it runs 1,807 and skips the 296" in PROSE
-    assert TOTAL - CAPABILITIES["octets"] - CAPABILITIES["joiners"] == 1_697
-    assert TOTAL - CAPABILITIES["octets"] == 1_807
+    assert "it runs 1,915 and skips the 296" in PROSE
+    assert TOTAL - CAPABILITIES["octets"] - CAPABILITIES["joiners"] == 1_805
+    assert TOTAL - CAPABILITIES["octets"] == 1_915
     assert "The 25 cases of the input ceiling that are of a text are run" in PROSE
     assert (
-        "and so are the 105 of marks in a row, but the 2 of them that hold a joiner on 3.12"
+        "and so are the 117 of marks in a row, but the 2 of them that hold a joiner on 3.12"
         in PROSE
     )
     assert "the 7 of octets are skipped" in PROSE

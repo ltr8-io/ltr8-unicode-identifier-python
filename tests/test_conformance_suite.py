@@ -55,7 +55,7 @@ HUB = "LTR8_HUB_UNICODE_IDENTIFIER"
 FAMILIES = {
     "choice-ceiling.json": 38,
     "choice-lengths.json": 101,
-    "choice-marks-in-a-row.json": 234,
+    "choice-marks-in-a-row.json": 342,
     "choice-octets.json": 257,
     "choice-surrogates.json": 39,
     "first-fault.json": 27,
@@ -70,7 +70,7 @@ FAMILIES = {
     "shapes.json": 85,
     "values.json": 74,
 }
-TOTAL = 2_103
+TOTAL = 2_211
 # What the hub's README lists under The capabilities, by the number of cases that mark each.
 CAPABILITIES = {"joiners": 110, "lone_surrogates": 55, "octets": 296}
 # The port reads a ``str``, so it lacks ``octets``. On a host of Unicode 15.0, where U+200C and
@@ -80,7 +80,7 @@ SKIPPED = {"octets": 296} | ({"joiners": 110} if HOST_IS_15_0 else {})
 # The cases that state a length below 0, which an unsigned integer could not hold. This port holds
 # them, and refuses each.
 BELOW_ZERO = 6
-FORMS_OF_THE_SUITE = {"identifier": 2_103}
+FORMS_OF_THE_SUITE = {"identifier": 2_211}
 
 # What the hub's README says of the format.
 
@@ -503,9 +503,9 @@ def test_each_case_of_marks_in_a_row_is_refused_as_the_limit_with_its_figure_and
     cases = _of("MARKS_IN_A_ROW")
     # None is of octets. Two hold U+200C or U+200D, which a host of Unicode 15.0 reads otherwise,
     # and are skipped there.
-    assert len(cases) == 105
+    assert len(cases) == 117
     run = [case for case in cases if not marks_of(case) & DECLARED]
-    assert len(run) == (103 if HOST_IS_15_0 else 105)
+    assert len(run) == (115 if HOST_IS_15_0 else 117)
     _held_to_the_limit("MARKS_IN_A_ROW", run, 30)
 
 

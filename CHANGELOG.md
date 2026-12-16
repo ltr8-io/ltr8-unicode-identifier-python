@@ -37,7 +37,7 @@ in every port; its patch is this port's own.
   times U+1F82 followed by 30 of U+0344, repeated, which reaches 63, and the README states the
   figures. A parser is held to linear time on every host, and `normalize`, `skeleton`, `violation`
   and `is_normalized`, which have no limit on marks, still carry the host's cost. The conformance
-  suite is read at hub commit `4e45e04`.
+  suite is read at hub commit `da91fab`.
 - The base of every refusal is `IdentifierParserError`, a `ValueError`, named after the parser that
   raises it, and no longer `IdentifierError`. It is an `IdentifierSyntaxError`, an
   `IdentifierConstraintError` or an `IdentifierLimitError`, and no other; a later version may add a
