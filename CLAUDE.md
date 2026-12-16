@@ -87,10 +87,16 @@ The tests and CI hold memory alone (`scripts/measure.py --memory`): no clock dec
 A published version is permanent. The owner agrees that a version is ready, and releases it:
 
 1. A change sets `version` in `pyproject.toml`, drops the classifier `Private :: Do Not Upload`,
-   gives `CHANGELOG.md` the version and its day, and the README the version released.
-2. The commit on `main` is tagged `v<version>`.
+   gives `CHANGELOG.md` the version and its day, and the README the version released in place of
+   "Nothing is released". `Homepage` is the port's page, `https://ltr8.io/unicode-identifier/python/`,
+   and is already set.
+2. CI is green for the commit on `main` that states it, matched by SHA. That commit is tagged
+   `v<version>`, on the owner's word for that version.
 3. `release.yml` refuses a tag that is not `v` and the version, or whose commit is not on `main`,
    runs the steps above on Python 3.12, and waits at the `pypi` environment for the owner.
+4. The owner approves the environment, and the upload by trusted publishing follows. The first
+   version needs a pending trusted publisher on PyPI: owner `ltr8-io`, this repository, the
+   workflow `release.yml` and the environment `pypi`, which the owner sets.
 
 No version is set, in any file, before the owner has agreed.
 
