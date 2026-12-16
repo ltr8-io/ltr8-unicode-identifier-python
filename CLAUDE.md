@@ -123,9 +123,12 @@ Each is easy to break silently; the test that holds it is named.
   `test_a_refusal_holds_no_character_of_the_text_written_or_named`.
 - **A refusal is made again only by its constructor**, which judges each argument.
   `test_an_error_made_by_hand_or_by_a_pickle_is_judged`.
-- **An index is an `int` for every refusal of a text**, in code points, and says by `in_value`
-  whether it is into the value that the form made. `test_an_index_is_an_int_for_every_rule`,
-  `test_a_form_that_changes_the_text_gives_an_index_into_its_value`.
+- **An index is an `int` for every refusal of a text**, in code points, and into the text passed
+  from its start, never into the value that the form made. Where the form changed the text, it is
+  the start of the character written whose form holds the character refused (`_written.py`, the
+  Java's `WrittenIndex`, bisected, SHRINK 4). `test_an_index_is_an_int_for_every_rule`,
+  `test_a_form_that_changes_the_text_gives_an_index_into_the_text_and_not_its_value`,
+  `tests/test_written_index.py`.
 - **A length is in code points**, a lone surrogate being one, as ltr8-unicode-units counts it.
   `min_length` and `max_length` count the value that the form makes, and are judged after the form
   and before the profile; a limit is held at, one under and one over, for characters of one to four
