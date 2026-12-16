@@ -306,8 +306,9 @@ library from the data, and `--check` fails where they are not what it writes.
 ## Issues and contributions
 
 This is a port of ltr8-unicode-identifier, whose hub is
-[ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). The same
-version number means the same behaviour in each port. The documentation is at https://ltr8.io.
+[ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). Every port at
+the same `MAJOR.MINOR` has the same surface and gives the same answers; the patch is each port's
+own. The documentation is at https://ltr8.io.
 
 Report a problem at the hub's issues. This repository's issues are off, and its pull requests are
 not accepted: a change starts from an issue at the hub, so that every port agrees on it. The hub's
