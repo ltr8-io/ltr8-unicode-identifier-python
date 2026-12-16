@@ -7,6 +7,7 @@ is private:
 |---|---|
 | `_profile.py` | `IdentifierProfile`, `Violation`, `IncoherentProfileError`, and the judgement of a text by a profile |
 | `_parser.py` | `IdentifierParser`: the order a read judges in, the range `pos` and `endpos` give, the refusal |
+| `_written.py` | Where, in a text the form changed, the character written starts whose form holds the one refused: the Java's `WrittenIndex`, bisected, SHRINK 4 |
 | `_errors.py` | `IdentifierSyntaxError`, `IdentifierConstraintError` and `IdentifierLimitError`, whose messages hold numbers and words of the library's alone |
 | `_unicode.py` | `Unicode`, `ConfusableScope`, `Collision`: UTS #39's skeletons, confusables, scripts and restriction levels, of a version |
 | `_joiners.py` | Where a U+200C or U+200D may stand, UTS #39 section 3.1.1.1 |
