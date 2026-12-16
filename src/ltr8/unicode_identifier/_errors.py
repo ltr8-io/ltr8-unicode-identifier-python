@@ -1,6 +1,6 @@
 """
 The refusals of a parser. A refusal holds nothing of the text: its message, its ``args`` and its
-pickle are made of the rule, an index, the limit and a flag, and a constructor judges each, so a
+pickle are made of the rule, an index, the bound and a flag, and a constructor judges each, so a
 pickle that was tampered with is refused as a call of the constructor would be.
 """
 
@@ -50,14 +50,14 @@ def check_rule(given: object, allowed: tuple[Rule, ...]) -> Rule:
     raise ValueError("the rule is none that applies")
 
 
-class IdentifierError(ValueError):
+class IdentifierParserError(ValueError):
     """
     Raised by every read of a parser that refuses a text. It is an ``IdentifierSyntaxError`` or an
     ``IdentifierConstraintError``, neither a kind of the other.
     """
 
 
-class IdentifierSyntaxError(IdentifierError):
+class IdentifierSyntaxError(IdentifierParserError):
     """
     Raised when a text is no identifier of the parser's profile.
 
@@ -109,7 +109,7 @@ class IdentifierSyntaxError(IdentifierError):
         return message
 
 
-class IdentifierConstraintError(IdentifierError):
+class IdentifierConstraintError(IdentifierParserError):
     """
     Raised when a text is shorter than the ``min_length`` of a parser or longer than its
     ``max_length``, in code points. It says that the parser declines the length, and nothing
@@ -118,25 +118,26 @@ class IdentifierConstraintError(IdentifierError):
     Attributes:
         constraint: The option broken, ``'MIN_LENGTH'`` or ``'MAX_LENGTH'``. ``'MAX_LENGTH'`` is
             also the default maximum, where none is set.
-        limit: The value of that option, which is the default where none was set.
+        bound: The figure the text's length was held to: the value of that option, which is the
+            default where none was set. It is the bound and nothing of the text.
     """
 
     constraint: Constraint
-    limit: int
+    bound: int
 
-    def __init__(self, constraint: Constraint, limit: int) -> None:
+    def __init__(self, constraint: Constraint, bound: int) -> None:
         if not isinstance(constraint, str):
             raise TypeError(f"the constraint must be a str, not {type(constraint).__name__}")
         name = plain(constraint)
         known = [c for c in _CONSTRAINTS if c == name]
         if not known:
             raise ValueError("the constraint is neither MIN_LENGTH nor MAX_LENGTH")
-        bound = position(limit, "limit")
-        if bound < 0:
-            raise ValueError("the limit is below 0")
-        super().__init__(known[0], bound)
+        held = position(bound, "bound")
+        if held < 0:
+            raise ValueError("the bound is below 0")
+        super().__init__(known[0], held)
         self.constraint = known[0]
-        self.limit = bound
+        self.bound = held
 
     def __reduce__(self) -> tuple[Any, ...]:
         return type(self), self.args
@@ -146,5 +147,5 @@ class IdentifierConstraintError(IdentifierError):
 
     def __str__(self) -> str:
         if self.constraint == "MIN_LENGTH":
-            return f"the text is of fewer code points than min_length {self.limit}"
-        return f"the text is of more code points than max_length {self.limit}"
+            return f"the text is of fewer code points than min_length {self.bound}"
+        return f"the text is of more code points than max_length {self.bound}"

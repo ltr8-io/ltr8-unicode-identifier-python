@@ -11,7 +11,7 @@ version of its own is asked of a ``Unicode``, the host's by default, or one that
 The package is ``ltr8.unicode_identifier``.
 """
 
-from ._errors import IdentifierConstraintError, IdentifierError, IdentifierSyntaxError
+from ._errors import IdentifierConstraintError, IdentifierParserError, IdentifierSyntaxError
 from ._forms import is_normalized, normalize
 from ._host import (
     is_default_ignorable,
@@ -59,8 +59,8 @@ __all__ = [
     "ConfusableScope",
     "Constraint",
     "IdentifierConstraintError",
-    "IdentifierError",
     "IdentifierParser",
+    "IdentifierParserError",
     "IdentifierProfile",
     "IdentifierSyntaxError",
     "IncoherentProfileError",
@@ -94,7 +94,7 @@ for _public in (
     Collision,
     ConfusableScope,
     IdentifierConstraintError,
-    IdentifierError,
+    IdentifierParserError,
     IdentifierParser,
     IdentifierProfile,
     IdentifierSyntaxError,

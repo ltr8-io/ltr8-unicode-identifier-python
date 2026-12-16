@@ -135,7 +135,7 @@ joiner_permitted("a\u200cb", 1)  # False
 |---|---|
 | `IdentifierProfile` | The options of an identifier, and the judgement of a text by them |
 | `IdentifierParser` | A profile with a least and a greatest length, which reads a text |
-| `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierError` | The refusals of a parser |
+| `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierParserError` | The refusals of a parser |
 | `IncoherentProfileError`, `Violation` | A profile that cannot be made, and what is wrong with a text or a profile |
 | `Unicode`, `ConfusableScope`, `Collision` | The version of UTS #39's tables, a scope of names, and two names of one skeleton |
 | `normalize`, `is_normalized` | The seven forms |
@@ -170,7 +170,7 @@ words the library takes, so a type checker catches a form that is spelled wrong.
   `normalize(profile.normalization, text)`. Otherwise it is into the text passed, from its start and
   not from `pos`.
 - **A refusal holds nothing of the text.** Its message, its `args`, its attributes, its pickle, and
-  its `__context__` and `__cause__` hold a rule, an index, a flag and a limit, and no character. So
+  its `__context__` and `__cause__` hold a rule, an index, a flag and a bound, and no character. So
   the value of a text is not in it; see below.
 - **A `str` subclass is read as the `str` it holds.** Its own methods are never called.
 - **Two equal options are one parser.** A parser made of the same resolved options is equal to

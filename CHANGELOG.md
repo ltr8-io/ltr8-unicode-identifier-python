@@ -5,6 +5,14 @@ in every port; its patch is this port's own.
 
 ## Unreleased
 
+- The base of every refusal is `IdentifierParserError`, a `ValueError`, named after the parser that
+  raises it, and no longer `IdentifierError`. It is an `IdentifierSyntaxError` or an
+  `IdentifierConstraintError`, and no other; a later version may add a kind, so a caller keeps a
+  default arm. An `IdentifierConstraintError` carries `bound`, the figure the text's length was
+  held to, which was `limit`; the constructor takes it as its second argument, as before. The hub's
+  conformance suite is read at commit `b0f9174`
+  ([ltr8-io/ltr8-unicode-identifier#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
+
 The first implementation: the profiles and the parser of UAX #31, the normalization forms of UAX #15
 with `NFKC_Casefold`, and the skeletons, confusables and restriction levels of UTS #39.
 

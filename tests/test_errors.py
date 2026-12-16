@@ -11,8 +11,8 @@ import pytest
 
 from ltr8.unicode_identifier import (
     IdentifierConstraintError,
-    IdentifierError,
     IdentifierParser,
+    IdentifierParserError,
     IdentifierProfile,
     IdentifierSyntaxError,
     Normalization,
@@ -23,10 +23,10 @@ SECRET = "\u00e9secret\u00e9-\u0301"
 PARSER = IdentifierParser(IdentifierProfile(normalization="NFD"))
 
 
-def _refusal(text: str) -> IdentifierError:
+def _refusal(text: str) -> IdentifierParserError:
     try:
         PARSER.parse(text)
-    except IdentifierError as error:
+    except IdentifierParserError as error:
         return error
     raise AssertionError("no refusal")
 
@@ -69,17 +69,17 @@ def test_a_syntax_error_has_a_rule_an_index_and_where_the_index_is() -> None:
         "the character at index 4 is neither a continue nor a medial one, "
         "counted in the value that the form made of the text"
     )
-    assert isinstance(error, IdentifierError) and isinstance(error, ValueError)
+    assert isinstance(error, IdentifierParserError) and isinstance(error, ValueError)
     assert str(IdentifierSyntaxError("EMPTY", 0)).startswith("the value has no character")
 
 
-def test_a_constraint_error_has_a_constraint_and_a_limit() -> None:
+def test_a_constraint_error_has_a_constraint_and_a_bound() -> None:
     error = IdentifierConstraintError("MAX_LENGTH", 256)
-    assert (error.constraint, error.limit) == ("MAX_LENGTH", 256)
+    assert (error.constraint, error.bound) == ("MAX_LENGTH", 256)
     assert error.args == ("MAX_LENGTH", 256)
     assert "256" in str(error) and "code points" in str(error)
     assert "octets" not in str(error) and "UTF-8" not in str(error)
-    assert isinstance(error, IdentifierError)
+    assert isinstance(error, IdentifierParserError)
     assert not isinstance(error, IdentifierSyntaxError)
 
 
@@ -91,7 +91,7 @@ def test_a_constraint_error_has_a_constraint_and_a_limit() -> None:
         IdentifierConstraintError("MIN_LENGTH", 3),
     ],
 )
-def test_an_error_pickles_and_copies_by_its_constructor(error: IdentifierError) -> None:
+def test_an_error_pickles_and_copies_by_its_constructor(error: IdentifierParserError) -> None:
     for remade in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
         assert type(remade) is type(error) and remade.args == error.args
         assert vars(remade) == vars(error) and str(remade) == str(error)
@@ -269,7 +269,7 @@ def test_a_refusal_holds_no_character_of_the_text_written_or_named(form: str) ->
                 refused += 1
                 shown = [str(error), repr(error), *map(repr, error.args), repr(vars(error))]
                 for spelling in _spellings(character):
-                    # The one number a message holds is an index or a limit, which is small.
+                    # The one number a message holds is an index or a bound, which is small.
                     if spelling.isdigit():
                         continue
                     assert all(spelling not in item for item in shown), (spelling, shown)
