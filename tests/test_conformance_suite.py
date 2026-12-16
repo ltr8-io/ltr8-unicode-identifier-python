@@ -30,7 +30,6 @@ from ltr8.unicode_identifier import (
     IdentifierParser,
     IdentifierProfile,
     IdentifierSyntaxError,
-    normalize,
 )
 from tests import LONE
 from tests.suite_reader import (
@@ -139,7 +138,6 @@ FORMAT = Format(
     defaults=frozenset({"max_length"}),
     reads=True,
     writes=False,
-    carries_value=True,
 )
 FORMATS = {"identifier": FORMAT}
 
@@ -183,7 +181,7 @@ def _answer(call: Callable[[], Any], expected: tuple[Any, ...] | None = None) ->
     try:
         answer = call()
     except IdentifierSyntaxError as error:
-        return ("refused", error.rule, error.index, error.in_value)
+        return ("refused", error.rule, error.index)
     except IdentifierConstraintError as error:
         return ("broken", error.constraint)
     except IdentifierLimitError as error:
@@ -195,7 +193,7 @@ def _answer(call: Callable[[], Any], expected: tuple[Any, ...] | None = None) ->
     if answer is None:
         return ("none",)
     if isinstance(answer, IdentifierSyntaxError):
-        return ("refused", answer.rule, answer.index, answer.in_value)
+        return ("refused", answer.rule, answer.index)
     if isinstance(answer, IdentifierConstraintError):
         return ("broken", answer.constraint)
     if isinstance(answer, IdentifierLimitError):
@@ -213,12 +211,9 @@ def _expected(case: Case, start: int) -> tuple[object, ...]:
                 # A limit holds no value: its index is into the text, from its start.
                 assert stated is None, f"{case.id} states a value of a limit"
                 return ("limit", reason, LIMITS[reason], index + start)
-            # An index is into the value where there is one, and into the text otherwise.
-            return (
-                ("refused", reason, index, True)
-                if stated is not None
-                else ("refused", reason, index + start, False)
-            )
+            # An index is into the text that was passed, whatever the form made of it.
+            assert stated is None, f"{case.id} states a value of a refusal"
+            return ("refused", reason, index + start)
         case Broken(constraint):
             return ("broken", constraint.upper())
         case Accepted(value):
@@ -246,7 +241,6 @@ def judge(case: Case) -> list[str]:
         failures += _ask(
             parser, before + text + after, start, start + len(text), _expected(case, start)
         )
-    failures += _judge_value(case, parser)
     return failures
 
 
@@ -272,22 +266,6 @@ def _ask(
     elif refusal != wanted:
         failures.append(f"refusal: {refusal}, and not {wanted}")
     return failures
-
-
-def _judge_value(case: Case, parser: IdentifierParser) -> list[str]:
-    """The value of a refusal is what the form makes of the text, exactly where it is another."""
-    outcome = case.outcome
-    assert case.text is not None
-    if not isinstance(outcome, Refused) or outcome.reason in LIMITS:
-        return []
-    form = parser.profile.normalization
-    made = normalize(form, case.text)
-    if outcome.value is not None:
-        return [] if made == outcome.value else [f"value: {made!a}, and not {outcome.value!a}"]
-    lone = any(0xD800 <= ord(c) < 0xE000 for c in case.text)
-    if lone or made == case.text:
-        return []
-    return [f"value: the form changes the text to {made!a}, and the case states no value"]
 
 
 # The suite, run once.
@@ -627,28 +605,6 @@ def test_finds_a_wrong_value_read() -> None:
             _fails(case, replace(case, outcome=Accepted(changed, None)), "parse", "try_parse")
 
 
-def test_finds_a_wrong_value_of_a_refusal_and_a_value_that_is_missing_or_added() -> None:
-    carrying = [c for c in _cases() if isinstance(c.outcome, Refused) and c.outcome.value]
-    assert len(carrying) > 50
-    for case in (carrying[0], carrying[-1]):
-        assert isinstance(case.outcome, Refused) and case.outcome.value is not None
-        value = case.outcome.value
-        _fails(case, replace(case, outcome=replace(case.outcome, value=value + "a")), "value")
-        _fails(case, replace(case, outcome=replace(case.outcome, value=None)), "value")
-    bare = _first_and_last(
-        lambda c: (
-            isinstance(c.outcome, Refused)
-            and c.outcome.value is None
-            and c.outcome.reason not in LIMITS
-            and c.text is not None
-        )
-    )
-    for case in bare:
-        assert isinstance(case.outcome, Refused) and case.text is not None
-        wrong = replace(case, outcome=replace(case.outcome, value=case.text + "a"))
-        _fails(case, wrong, "value")
-
-
 def test_finds_a_wrong_constraint_and_a_wrong_length() -> None:
     for case in _first_and_last(lambda case: isinstance(case.outcome, Broken)):
         assert isinstance(case.outcome, Broken)
@@ -678,11 +634,7 @@ def test_finds_a_wrong_limit_a_wrong_figure_and_a_wrong_index_of_it() -> None:
             _fails(case, wrong, "parse", "refusal")
     # A syntax refusal stated as the limit, and so a constraint, is found.
     for case in _first_and_last(
-        lambda c: (
-            isinstance(c.outcome, Refused)
-            and c.outcome.reason == "NOT_START_CHARACTER"
-            and c.outcome.value is None
-        )
+        lambda c: isinstance(c.outcome, Refused) and c.outcome.reason == "NOT_START_CHARACTER"
     ):
         assert isinstance(case.outcome, Refused)
         _fails(case, replace(case, outcome=replace(case.outcome, reason="INPUT_LENGTH")), "parse")

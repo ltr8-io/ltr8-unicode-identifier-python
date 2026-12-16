@@ -37,7 +37,7 @@ in every port; its patch is this port's own.
   times U+1F82 followed by 30 of U+0344, repeated, which reaches 63, and the README states the
   figures. A parser is held to linear time on every host, and `normalize`, `skeleton`, `violation`
   and `is_normalized`, which have no limit on marks, still carry the host's cost. The conformance
-  suite is read at hub commit `da91fab`.
+  suite is read at hub commit `863ef28`.
 - The base of every refusal is `IdentifierParserError`, a `ValueError`, named after the parser that
   raises it, and no longer `IdentifierError`. It is an `IdentifierSyntaxError`, an
   `IdentifierConstraintError` or an `IdentifierLimitError`, and no other; a later version may add a
@@ -45,6 +45,16 @@ in every port; its patch is this port's own.
   the value's length was held to, which was `limit`; the constructor takes it as its second
   argument, as before
   ([ltr8-io/ltr8-unicode-identifier#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
+- A refusal holds a rule and an index into the text passed, and nothing else. An
+  `IdentifierSyntaxError` loses `in_value`, from its attributes, its constructor, its `args` and its
+  message, which no longer ends `counted in the value that the form made of the text`. Its `index`
+  is into the text that was passed, in code points from its start and not from `pos`, whether or
+  not the form changed the text: the start of the character written whose form holds the character
+  refused, a run that the form composes or reorders as one being answered by its start. An empty
+  value is refused at the start of the part read. A caller who wants the value asks `normalize` of
+  the profile's form, and the index into it of `IdentifierProfile.violation`. The index is found
+  in O(log n) normalizations of a prefix of the text
+  ([ltr8-io/ltr8-unicode-identifier#58](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/58)).
 
 The first implementation: the profiles and the parser of UAX #31, the normalization forms of UAX #15
 with `NFKC_Casefold`, and the skeletons, confusables and restriction levels of UTS #39.

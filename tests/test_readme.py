@@ -127,6 +127,7 @@ def test_states_each_ceiling_of_the_costs_it_names() -> None:
     assert set(measure["NORMALIZING"]) <= set(ceilings)
 
 
-def test_states_where_a_refusal_holds_less_than_the_hub_asks() -> None:
-    assert "This port holds nothing of the text" in PROSE
-    assert "`in_value`" in README
+def test_states_what_a_refusal_holds_and_what_an_index_costs() -> None:
+    assert "A refusal holds a rule and an index into the text that the caller passed" in PROSE
+    assert "`in_value`" not in README
+    assert "puts 14 in it" in PROSE

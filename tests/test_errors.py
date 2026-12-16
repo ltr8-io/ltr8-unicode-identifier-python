@@ -61,15 +61,12 @@ def test_nothing_that_the_text_is_is_kept_by_the_error() -> None:
     assert all(text is not item for item in referred)
 
 
-def test_a_syntax_error_has_a_rule_an_index_and_where_the_index_is() -> None:
-    error = IdentifierSyntaxError("NOT_IDENTIFIER_CHARACTER", 4, True)
-    assert (error.rule, error.index, error.in_value) == ("NOT_IDENTIFIER_CHARACTER", 4, True)
-    assert type(error.index) is int and type(error.in_value) is bool
-    assert error.args == ("NOT_IDENTIFIER_CHARACTER", 4, True)
-    assert str(error) == (
-        "the character at index 4 is neither a continue nor a medial one, "
-        "counted in the value that the form made of the text"
-    )
+def test_a_syntax_error_has_a_rule_and_an_index() -> None:
+    error = IdentifierSyntaxError("NOT_IDENTIFIER_CHARACTER", 4)
+    assert (error.rule, error.index) == ("NOT_IDENTIFIER_CHARACTER", 4)
+    assert type(error.index) is int and not hasattr(error, "in_value")
+    assert error.args == ("NOT_IDENTIFIER_CHARACTER", 4)
+    assert str(error) == "the character at index 4 is neither a continue nor a medial one"
     assert isinstance(error, IdentifierParserError) and isinstance(error, ValueError)
     assert str(IdentifierSyntaxError("EMPTY", 0)).startswith("the value has no character")
 
@@ -113,7 +110,7 @@ def test_a_limit_error_has_a_limit_a_bound_and_an_index() -> None:
     "error",
     [
         IdentifierSyntaxError("EMPTY", 0),
-        IdentifierSyntaxError("MEDIAL_AT_END", 7, True),
+        IdentifierSyntaxError("MEDIAL_AT_END", 7),
         IdentifierConstraintError("MIN_LENGTH", 3),
         IdentifierLimitError("INPUT_LENGTH", 8192, 8192),
         IdentifierLimitError("INPUT_LENGTH", 8192, 10_000),
@@ -129,11 +126,11 @@ def test_an_error_pickles_and_copies_by_its_constructor(error: IdentifierParserE
 @pytest.mark.parametrize(
     ("cls", "arguments"),
     [
-        (IdentifierSyntaxError, ("NOPE", 0, False)),
-        (IdentifierSyntaxError, ("EMPTY", -1, False)),
-        (IdentifierSyntaxError, ("EMPTY", 0, 1)),
-        (IdentifierSyntaxError, ("EMPTY", "0", False)),
-        (IdentifierSyntaxError, ("NOT_NORMALIZED", 0, False)),
+        (IdentifierSyntaxError, ("NOPE", 0)),
+        (IdentifierSyntaxError, ("EMPTY", -1)),
+        (IdentifierSyntaxError, ("EMPTY", 0, False)),
+        (IdentifierSyntaxError, ("EMPTY", "0")),
+        (IdentifierSyntaxError, ("NOT_NORMALIZED", 0)),
         (IdentifierConstraintError, ("MAX", 3)),
         (IdentifierConstraintError, ("MAX_LENGTH", -3)),
         (IdentifierConstraintError, ("MAX_LENGTH", True)),
@@ -230,11 +227,7 @@ def test_every_refusal_of_every_form_holds_nothing_of_the_text(form: str, text: 
         parser.parse(text)
     refusal = parser.refusal(text)
     assert isinstance(refusal, IdentifierSyntaxError)
-    assert (refusal.rule, refusal.index, refusal.in_value) == (
-        raised.value.rule,
-        raised.value.index,
-        raised.value.in_value,
-    )
+    assert (refusal.rule, refusal.index) == (raised.value.rule, raised.value.index)
     for error in (raised.value, refusal):
         assert error.__cause__ is None and error.__context__ is None
         assert not hasattr(error, "text") and not hasattr(error, "value")

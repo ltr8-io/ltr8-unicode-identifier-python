@@ -44,8 +44,8 @@ parser.try_parse("1abc")  # None
 parser.is_valid("a b")  # False
 
 refusal = parser.refusal("a-b")
-refusal  # IdentifierSyntaxError('NOT_IDENTIFIER_CHARACTER', 1, False)
-(refusal.rule, refusal.index, refusal.in_value)  # ('NOT_IDENTIFIER_CHARACTER', 1, False)
+refusal  # IdentifierSyntaxError('NOT_IDENTIFIER_CHARACTER', 1)
+(refusal.rule, refusal.index)  # ('NOT_IDENTIFIER_CHARACTER', 1)
 
 unicode = Unicode.of("17.0")
 unicode.skeleton("p\u0430ypal")  # 'paypal'
@@ -69,7 +69,7 @@ from ltr8.unicode_identifier import IdentifierConstraintError, IdentifierParser,
 
 parser = IdentifierParser(IdentifierProfile(medial="-"))
 parser.parse("--ab-c--", 2, 6)  # 'ab-c'
-parser.refusal("ab-")  # IdentifierSyntaxError('MEDIAL_AT_END', 2, False)
+parser.refusal("ab-")  # IdentifierSyntaxError('MEDIAL_AT_END', 2)
 short = IdentifierParser(IdentifierProfile(), max_length=4)
 short.refusal("abcde")  # IdentifierConstraintError('MAX_LENGTH', 4)
 one = IdentifierParser(IdentifierProfile(), max_length=1)
@@ -190,12 +190,16 @@ words the library takes, so a type checker catches a form that is spelled wrong.
 - **A lone surrogate is refused before the form is applied**, as `NOT_START_CHARACTER` at the
   start and `NOT_IDENTIFIER_CHARACTER` after it, and so before the value's length is asked: it has
   no value. A `str` of Python may hold one.
-- **An index is in code points.** Where the form changed the text, `in_value` is true and the index
-  is into the value that the form made, counted from 0. A caller who wants the value asks
-  `normalize(profile.normalization, text)`. Otherwise it is into the text passed, from its start and
-  not from `pos`.
+- **An index is in code points, and into the text passed.** It is counted from the start of the
+  text and not from `pos`, and never into the value that the form made. Where the form changed the
+  text, it is the start of the character written whose form holds the character refused: a run
+  that the form composes or reorders as one, `e` and U+0301 under `NFC`, is answered by its start,
+  and a character that the form deletes is passed over, to the next. A lone surrogate, a limit and
+  an empty value are refused at their own place, and an empty value at the start of the part read.
+  A caller who wants the value asks `normalize(profile.normalization, text)`, and the index into
+  it of `profile.violation(value)`.
 - **A refusal holds nothing of the text.** Its message, its `args`, its attributes, its pickle, and
-  its `__context__` and `__cause__` hold a rule, an index, a flag, a limit or a bound, and no
+  its `__context__` and `__cause__` hold a rule, an index, a limit or a bound, and no
   character. So the value of a text is not in it; see below.
 - **A `str` subclass is read as the `str` it holds.** Its own methods are never called.
 - **Two equal options are one parser.** A parser made of the same resolved options is equal to
@@ -262,10 +266,15 @@ write them, and CI fails if the tables are not what it writes.
 
 ## What a refusal holds
 
-The hub's documents say that a refusal of a text whose form changed it carries the value. This port
-holds nothing of the text, so that a message that a program logs cannot leak it. It gives `in_value`
-in its place, and the caller asks `normalize` for the value. Whether a refusal should hold the
-value, or any of the text, is the owner's to settle, and the hub's issues say how it stands.
+A refusal holds a rule and an index into the text that the caller passed, and nothing else. The
+hub's documents say the same, and every port follows them. The value that the form made of a text
+is not in it, and nor is any character of the text, so that a message that a program logs cannot
+leak it. A caller who wants the value asks `normalize` of the profile's form.
+
+The index is found by a bisection over the code point boundaries of the text, by the length of each
+prefix's form, so that a text of n code points puts O(log n) prefixes in the form and not n. A text
+of 8,192 code points that the form shortens to a few, refused under `NFKC_CASEFOLD` with a
+`max_length` of 2,048, puts 14 in it. That is all the cost of an index beyond the read.
 
 ## What it costs
 

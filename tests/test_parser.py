@@ -52,11 +52,7 @@ def test_it_reads_a_range_and_an_index_is_into_the_whole_text() -> None:
     assert DEFAULT.parse(text, 2, 5) == "abc"
     with pytest.raises(IdentifierSyntaxError) as raised:
         DEFAULT.parse(text, 2, 7)
-    assert (raised.value.rule, raised.value.index, raised.value.in_value) == (
-        "NOT_IDENTIFIER_CHARACTER",
-        5,
-        False,
-    )
+    assert (raised.value.rule, raised.value.index) == ("NOT_IDENTIFIER_CHARACTER", 5)
     with pytest.raises(IdentifierSyntaxError) as at_start:
         DEFAULT.parse(text, 0, 3)
     assert (at_start.value.rule, at_start.value.index) == ("NOT_START_CHARACTER", 0)
@@ -77,20 +73,20 @@ def test_the_halves_of_a_pair_that_a_range_cuts_are_lone_ones() -> None:
     assert isinstance(refusal, IdentifierSyntaxError) and refusal.index == 1
 
 
-def test_a_form_that_changes_the_text_gives_an_index_into_its_value() -> None:
+def test_a_form_that_changes_the_text_gives_an_index_into_the_text_and_not_its_value() -> None:
     parser = IdentifierParser(IdentifierProfile(normalization="NFD"))
     with pytest.raises(IdentifierSyntaxError) as raised:
         parser.parse("\u00e9-")
-    assert (raised.value.rule, raised.value.index, raised.value.in_value) == (
-        "NOT_IDENTIFIER_CHARACTER",
-        2,
-        True,
-    )
+    # The value is two code points before the hyphen, and the text is one.
+    assert (raised.value.rule, raised.value.index) == ("NOT_IDENTIFIER_CHARACTER", 1)
     assert normalize("NFD", "\u00e9-")[2] == "-"
+    with pytest.raises(IdentifierSyntaxError) as larger:
+        parser.parse("{\u00e9-}", 1, 3)
+    assert larger.value.index == 2
     unchanged = IdentifierParser(IdentifierProfile(normalization="NFD"))
     with pytest.raises(IdentifierSyntaxError) as same:
         unchanged.parse("a-")
-    assert (same.value.index, same.value.in_value) == (1, False)
+    assert same.value.index == 1
 
 
 def test_a_lone_surrogate_is_refused_before_the_form_is_applied() -> None:
@@ -101,7 +97,7 @@ def test_a_lone_surrogate_is_refused_before_the_form_is_applied() -> None:
     ):
         refusal = DEFAULT.refusal(text)
         assert isinstance(refusal, IdentifierSyntaxError)
-        assert (refusal.rule, refusal.index, refusal.in_value) == (rule, index, False)
+        assert (refusal.rule, refusal.index) == (rule, index)
 
 
 def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
@@ -127,11 +123,7 @@ def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
         for each in (parser, least):
             refused = each.refusal("a" + LONE * count)
             assert isinstance(refused, IdentifierSyntaxError)
-            assert (refused.rule, refused.index, refused.in_value) == (
-                "NOT_IDENTIFIER_CHARACTER",
-                1,
-                False,
-            )
+            assert (refused.rule, refused.index) == ("NOT_IDENTIFIER_CHARACTER", 1)
     short = IdentifierParser(IdentifierProfile(), min_length=3).refusal("ab")
     assert isinstance(short, IdentifierConstraintError)
     assert (short.constraint, short.bound) == ("MIN_LENGTH", 3)
@@ -192,7 +184,7 @@ def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> Non
     # At the 18 it makes, the length is no fault, and the profile refuses the spaces in it.
     fits = IdentifierParser(IdentifierProfile(normalization="NFKC"), max_length=18)
     refused = fits.refusal("\ufdfa")
-    assert isinstance(refused, IdentifierSyntaxError) and refused.in_value
+    assert isinstance(refused, IdentifierSyntaxError) and refused.rule == "NOT_IDENTIFIER_CHARACTER"
 
 
 def test_a_value_is_judged_for_its_length_before_the_profile_judges_it() -> None:
@@ -212,7 +204,7 @@ def test_a_lone_surrogate_is_refused_before_the_length_of_the_value() -> None:
     for text, index in (("\ud835\u200c\udc00", 0), ("a\ud835b", 1), ("abc\ud835", 3)):
         refusal = parser.refusal(text)
         assert isinstance(refusal, IdentifierSyntaxError), text
-        assert (refusal.index, refusal.in_value) == (index, False)
+        assert refusal.index == index
 
 
 CEILING = 8192

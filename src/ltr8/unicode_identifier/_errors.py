@@ -1,9 +1,9 @@
 """
 The refusals of a parser. A refusal holds nothing of the text: its message, its ``args`` and its
-pickle are made of the rule, an index, the bound and a flag, and a constructor judges each, so a
-pickle that was tampered with is refused as a call of the constructor would be. A refusal is of one
-of three kinds, none a kind of another: syntax, a constraint that an option moves, and a limit that
-none does.
+pickle are made of the rule, an index and the bound, and a constructor judges each, so a pickle that
+was tampered with is refused as a call of the constructor would be. A refusal is of one of three
+kinds, none a kind of another: syntax, a constraint that an option moves, and a limit that none
+does.
 """
 
 from typing import Any, get_args
@@ -69,35 +69,32 @@ class IdentifierSyntaxError(IdentifierParserError):
     the text, since it holds an index and words of the library's and no character; no attribute
     holds the text or the value that its form made; ``__context__`` and ``__cause__`` are None. The
     traceback of an error that was caught holds the frames that raised it, as any exception's does.
-    A caller who wants the value asks ``normalize`` of the profile's form.
+    A caller who wants the value asks ``normalize`` of the profile's form, and the index into it
+    from ``violation`` of the profile.
 
     Attributes:
         rule: Why the text is no identifier: ``'EMPTY'``, ``'NOT_START_CHARACTER'``,
             ``'JOINER_OUT_OF_CONTEXT'``, ``'MEDIAL_AFTER_MEDIAL'``, ``'NOT_IDENTIFIER_CHARACTER'``
             or ``'MEDIAL_AT_END'``.
-        index: Where, in code points, as an ``int`` for every rule. Where ``in_value`` is false it
-            is into the text that was passed, from its start and not from ``pos``. Where it is true
-            it is into the value that the profile's form made of the text or of the part of it
-            that was read, from 0.
-        in_value: Whether the form changed the text, so that ``index`` is into what it made. It
-            is false for a lone surrogate, which is refused before the form is applied.
+        index: Where, in code points, as an ``int`` for every rule: into the text that was passed,
+            counted from the start of the text and not from ``pos``, and never into the value that
+            the form made. Where the form changed the text, it is the start of the character
+            written whose form holds the character refused, so that a run that the form composes
+            or reorders as one is answered by its start. An ``'EMPTY'`` value is refused at the
+            start of the part read.
     """
 
     rule: Rule
     index: int
-    in_value: bool
 
-    def __init__(self, rule: Rule, index: int, in_value: bool = False) -> None:
+    def __init__(self, rule: Rule, index: int) -> None:
         checked = check_rule(rule, _PARSER_RULES)
         at = position(index, "index")
         if at < 0:
             raise ValueError("the index is below 0")
-        if not isinstance(in_value, bool):
-            raise TypeError(f"in_value must be a bool, not {type(in_value).__name__}")
-        super().__init__(checked, at, in_value)
+        super().__init__(checked, at)
         self.rule = checked
         self.index = at
-        self.in_value = in_value
 
     def __reduce__(self) -> tuple[Any, ...]:
         # By the constructor alone, which judges each argument: no state is set after it.
@@ -107,10 +104,7 @@ class IdentifierSyntaxError(IdentifierParserError):
         raise TypeError("an IdentifierSyntaxError has no state to set")
 
     def __str__(self) -> str:
-        message = message_of(self.rule, self.index)
-        if self.in_value:
-            message += ", counted in the value that the form made of the text"
-        return message
+        return message_of(self.rule, self.index)
 
 
 class IdentifierConstraintError(IdentifierParserError):
@@ -179,7 +173,7 @@ class IdentifierLimitError(IdentifierParserError):
         index: Where the limit was passed, in code points, as an ``int``: for ``'INPUT_LENGTH'`` the
             8,193rd code point of the text read, and for ``'MARKS_IN_A_ROW'`` the first mark of the
             run. It is into the text that was passed, from its start and not from ``pos``, as every
-            index is where no value is held.
+            index is.
     """
 
     limit: Limit

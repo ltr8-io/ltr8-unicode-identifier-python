@@ -19,6 +19,7 @@ from ._forms import apply
 from ._profile import IdentifierProfile, judge
 from ._text import position
 from ._types import Constraint, Limit, Rule
+from ._written import written_index
 
 DEFAULT_MAX_LENGTH: Final = 256
 UPPER_BOUND: Final = 2048
@@ -36,7 +37,6 @@ _SURROGATE = re.compile("[\\ud800-\\udfff]")
 class _Syntax(NamedTuple):
     rule: Rule
     where: int
-    in_value: bool
 
 
 class _Constraint(NamedTuple):
@@ -204,9 +204,7 @@ class IdentifierParser:
         found = _SURROGATE.search(part)
         if found is not None:
             at = start + found.start()
-            return _Syntax(
-                "NOT_START_CHARACTER" if at == start else "NOT_IDENTIFIER_CHARACTER", at, False
-            )
+            return _Syntax("NOT_START_CHARACTER" if at == start else "NOT_IDENTIFIER_CHARACTER", at)
         # More than 30 marks in a row, as the text is written: judged under every form, before it.
         run = _long_run(part)
         if run is not None:
@@ -224,8 +222,11 @@ class IdentifierParser:
         rule, index = fault
         if index is None:
             # An empty value: where a character that starts an identifier is wanted.
-            return _Syntax(rule, 0 if changed else start, changed)
-        return _Syntax(rule, index if changed else start + index, changed)
+            return _Syntax(rule, start)
+        if not changed:
+            return _Syntax(rule, start + index)
+        # The character written whose form is the character refused, in the text that was passed.
+        return _Syntax(rule, start + written_index(part, self._profile._form, value, index))
 
     def parse(self, text: str, /, pos: int = 0, endpos: int = sys.maxsize) -> str:
         """
@@ -233,8 +234,8 @@ class IdentifierParser:
         where it is in the form already.
 
         ``pos`` and ``endpos`` read a part of a larger text as ``re.Pattern.match`` does, and the
-        length against the input ceiling is the part's. An index of a refusal that holds no value is
-        into the whole text.
+        length against the input ceiling is the part's. The index of a refusal is into the whole
+        text that was passed, in code points, and never into the value.
 
         Raises:
             IdentifierLimitError: if the text is of more than 8,192 code points, or has more than 30
@@ -307,7 +308,7 @@ def _error(
     result: _Syntax | _Constraint | _Limit,
 ) -> IdentifierSyntaxError | IdentifierConstraintError | IdentifierLimitError:
     if isinstance(result, _Syntax):
-        return IdentifierSyntaxError(result.rule, result.where, result.in_value)
+        return IdentifierSyntaxError(result.rule, result.where)
     if isinstance(result, _Limit):
         return IdentifierLimitError(result.limit, result.bound, result.where)
     return IdentifierConstraintError(result.constraint, result.bound)
