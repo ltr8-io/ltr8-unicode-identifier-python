@@ -289,10 +289,21 @@ U+0B3E, and U+0F81.
 The script also holds the growth of each shape with itself, from 256 to 2,048, to 24, where a
 call that is linear grows 8, and of a parser's from 2,048 to 8,192, to 12, where a linear one
 grows 4. At the ceiling the time is a multiple of four times what the default parser takes to read
-2,048 characters of `a`, since a text of 8,192 is refused for its length at once.
+2,048 characters of `a`, since a text of `a` of 8,192 is refused only after its form, for its
+value's length, and that read is no measure of the cost.
 
-**The dearest text at the input ceiling is a letter and 8,191 marks in descending runs of their
-combining classes.** `python scripts/measure.py --ceiling` times a parser of each form on it, over
+On a host whose sort is quadratic the script allows more. A call that normalizes may take four
+times the time ceiling at 8,192, and may grow to 32 from 2,048 to 8,192, where a linear host is held
+to 12. The allowance is for the hosts that the README names, and a linear host is the regression
+check: a parser that grows past 12 there has gained a cost of its own.
+
+**The dearest text at the input ceiling depends on the host.** On a host whose sort is quadratic,
+CPython 3.12.0, 3.13.0 and 3.14.0, it is a letter and 8,191 marks in descending runs of their
+combining classes, or U+0F81 repeated, which is the dearer by a little: 64 to 66 ms under every
+form that normalizes on 3.12.0. On a linear host, 3.15.3, the sort costs under half a millisecond
+and the dearest texts are those that a form makes long: U+FDFA, which NFKC makes 18 times as long,
+costs about 5 ms under `NFKC`, and U+16127 about 3 ms under `NFKC_CASEFOLD` and 2.6 ms under the
+default `NFC`. `python scripts/measure.py --ceiling` times a parser of each form on the marks, over
 24 classes (U+0315, class 232, U+0301, class 230, U+0316, class 220, and so on down) and over two
 (U+0345 and then U+0316), on a text of one class, and on ASCII. These are milliseconds, the best of
 50 reads, of a parser whose `max_length` is 2,048, on an arm64 Mac, on the two Pythons that CI runs

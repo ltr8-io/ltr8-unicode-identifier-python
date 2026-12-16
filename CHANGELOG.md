@@ -20,10 +20,11 @@ in every port; its patch is this port's own.
   `IdentifierConstraintError` says `the value`, where it said `the text`
   ([ltr8-io/ltr8-unicode-identifier#30](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/30),
   [#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
-- The worst text at the input ceiling, a letter and 8,191 marks in descending runs of 24 combining
-  classes, costs a parser of any form that normalizes 64 to 66 ms on CPython 3.12.0 and under half
-  a millisecond on 3.15.3. `python scripts/measure.py --ceiling` times it, and the README states
-  the figures. The conformance suite is read at hub commit `627fdd6`.
+- The dearest text at the input ceiling depends on the host. On CPython 3.12.0, whose sort is
+  quadratic, it is a letter and 8,191 marks in descending runs of 24 combining classes, or U+0F81
+  repeated: 64 to 66 ms under any form that normalizes. On 3.15.3 it is U+FDFA under `NFKC`, about
+  5 ms. `python scripts/measure.py --ceiling` times the marks, and the README states the figures.
+  The conformance suite is read at hub commit `627fdd6`.
 - The base of every refusal is `IdentifierParserError`, a `ValueError`, named after the parser that
   raises it, and no longer `IdentifierError`. It is an `IdentifierSyntaxError`, an
   `IdentifierConstraintError` or an `IdentifierLimitError`, and no other; a later version may add a

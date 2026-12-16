@@ -209,7 +209,7 @@ class IdentifierParser:
         raise _error(result)
 
     def try_parse(self, text: str, /, pos: int = 0, endpos: int = sys.maxsize) -> str | None:
-        """As ``parse``, with None in place of either refusal. A wrong type still raises."""
+        """As ``parse``, with None in place of any refusal. A wrong type still raises."""
         result = self._read(text, pos, endpos)
         return result if isinstance(result, str) else None
 

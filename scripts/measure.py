@@ -289,8 +289,8 @@ def main(argv: list[str]) -> int:
         base_text = shapes["a"](budget)
         base = 1.0 if memory_only else max(_time(reading, base_text, repeats), 1.0)
         if budget == CEILING:
-            # A text of `a` of that length is refused for its value's length at once, so the base
-            # is the linear one: what the read of 2048 takes, four times.
+            # A text of `a` of that length is refused only after its form, for its value's
+            # length, so it is no measure: the base is the read of 2048 taken four times.
             base = bases[BUDGETS[1]] * (CEILING / BUDGETS[1])
         bases[budget] = base
         for name, call in _entry_points().items():

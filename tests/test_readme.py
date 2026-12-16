@@ -86,7 +86,10 @@ def test_states_the_limits_and_the_conformance_counts() -> None:
 def test_states_the_input_ceiling_and_the_cost_of_the_worst_text_at_it() -> None:
     assert "A text over 8,192 code points is a limit" in PROSE
     assert "the input ceiling of 8,192 code points," in PROSE
+    assert "The dearest text at the input ceiling depends on the host." in PROSE
     assert "a letter and 8,191 marks in descending runs of their combining classes" in PROSE
+    assert "a linear host is the regression check" in PROSE
+    assert "may grow to 32 from 2,048 to 8,192, where a linear host is held to 12" in PROSE
     assert "python scripts/measure.py --ceiling" in README
     # The costs it states are each a row of its table, for the two Pythons that CI runs.
     for row in ("| a letter, marks of 24 classes, descending | 3.12.0 |", "| | 3.15.3 |"):
