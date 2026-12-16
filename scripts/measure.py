@@ -4,8 +4,9 @@ Searches for the dearest text of each entry point, and states what it costs.
 
 For each entry point it tries a list of shapes of text, each made as long as a budget of UTF-8
 bytes allows: the default length of a parser, 256, and its upper bound, 2048. The entry points of
-a parser are given that many code points, which are up to four times the bytes, since a parser
-reads what its length limit admits and that limit counts code points. It measures the peak memory
+a parser are given that many code points, which are up to four times the bytes, and then 8192
+code points, the input ceiling: a parser reads a text of that many whatever its value's length is,
+since the length it limits is the value's. It measures the peak memory
 that the call allocates, and times it, and prints the dearest of each entry point with its
 time as a multiple of what the default parser takes to read a text of ``a`` of the same length, and
 its peak memory as a multiple of the text's own bytes. It asserts that what it prints is the
@@ -15,6 +16,7 @@ one does not.
     python scripts/measure.py            the table, and every assertion, time too: run it by hand
     python scripts/measure.py --memory   memory alone, the same on every run: tests, CI and release
     python scripts/measure.py --quick    one run of each, for a check that it still runs
+    python scripts/measure.py --ceiling  the worst case at the input ceiling, in ms, by form
 
 Memory is deterministic and bounds what a test may hold. Time is the least of a few runs, on the
 machine that runs it, so a ceiling is a multiple and not a duration, and no test or CI step waits
@@ -45,6 +47,8 @@ from ltr8.unicode_identifier import (
 )
 
 BUDGETS = (256, 2048)
+# The input ceiling, in code points: a parser is given as many, and no other entry point is.
+CEILING = 8192
 # What the README states: the dearest text of an entry point costs at most this many times in time
 # what the default parser takes to read a text of `a` of the same length, and at most this many
 # times the text's bytes in peak memory.
@@ -205,19 +209,74 @@ def _host_sorts_in_quadratic_time() -> bool:
     return large / max(small, 1000.0) > 8 * SLACK
 
 
+_FORMS = ("NONE", "ASCII_CASEFOLD", "NFC", "NFD", "NFKC", "NFKD", "NFKC_CASEFOLD")
+
+
+def _descending_marks(classes: int) -> str:
+    """A letter and ``CEILING - 1`` marks in runs of one class each, from the highest class down."""
+    marks: dict[int, str] = {}
+    for code_point in range(0x300, 0x1_0000):
+        character = chr(code_point)
+        combining = unicodedata.combining(character)
+        # One mark of each class that every host from Unicode 15.0 knows.
+        if combining and unicodedata.category(character) == "Mn" and combining not in marks:
+            marks[combining] = character
+    ordered = [marks[key] for key in sorted(marks, reverse=True)][:classes]
+    assert len(ordered) == classes, classes
+    each, extra = divmod(CEILING - 1, classes)
+    runs = [mark * (each + (1 if index < extra else 0)) for index, mark in enumerate(ordered)]
+    return "a" + "".join(runs)
+
+
+def ceiling(argv: list[str]) -> int:
+    """Times a parser of each form on the worst text of the input ceiling, the best of many runs."""
+    repeats = 3 if "--quick" in argv else 50
+    texts = {
+        "a, then marks of 24 classes, descending": _descending_marks(24),
+        "a, then marks of 2 classes, descending": "a"
+        + "\u0345" * ((CEILING - 1) // 2)
+        + "\u0316" * (CEILING - 1 - (CEILING - 1) // 2),
+        "a, then marks of one class": "a" + "\u0301" * (CEILING - 1),
+        "ASCII": "a" * CEILING,
+    }
+    assert all(len(text) == CEILING for text in texts.values())
+    print(f"Python {sys.version.split()[0]}, Unicode {unicodedata.unidata_version}")
+    print(f"a parser, in ms, best of {repeats}, of a text of {CEILING} code points\n")
+    print(f"{'text':42}" + "".join(f"{form:>16}" for form in _FORMS))
+    for name, text in texts.items():
+        cells = []
+        for form in _FORMS:
+            parser = IdentifierParser(
+                IdentifierProfile(normalization=form),  # type: ignore[arg-type]
+                max_length=2048,
+            )
+            assert parser.refusal(text) is not None  # no text is over the ceiling, and none reads
+            cells.append(_time(parser.refusal, text, repeats) / 1e6)
+        print(f"{name:42}" + "".join(f"{cell:16.2f}" for cell in cells))
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if "--ceiling" in argv:
+        return ceiling(argv)
     memory_only = "--memory" in argv
     repeats = 1 if "--quick" in argv else 5
     shapes = _shapes()
     parsed = _shapes(points=True)
     failures: list[str] = []
     seen: dict[tuple[str, str, int], float] = {}
+    bases: dict[int, float] = {}
     sorts_badly = False if memory_only else _host_sorts_in_quadratic_time()
     print(f"Python {sys.version.split()[0]}, Unicode {unicodedata.unidata_version}")
     if sorts_badly:
         print("the host's unicodedata.normalize is quadratic for a run of marks")
-    for budget in BUDGETS:
-        print(f"\ntexts of at most {budget} bytes of UTF-8, and of a parser {budget} code points")
+    for budget in (*BUDGETS, CEILING):
+        if budget == CEILING:
+            print(f"\ntexts of a parser of {budget} code points, the input ceiling, parsers alone")
+        else:
+            print(
+                f"\ntexts of at most {budget} bytes of UTF-8, and of a parser {budget} code points"
+            )
         print(f"{len(shapes)} shapes\n")
         if memory_only:
             print(f"{'entry point':26} {'dearest text':32} {'memory':>9} {'x text':>7}")
@@ -229,7 +288,14 @@ def main(argv: list[str]) -> int:
         reading = _entry_points()["parse, default"]
         base_text = shapes["a"](budget)
         base = 1.0 if memory_only else max(_time(reading, base_text, repeats), 1.0)
+        if budget == CEILING:
+            # A text of `a` of that length is refused only after its form, for its value's
+            # length, so it is no measure: the base is the read of 2048 taken four times.
+            base = bases[BUDGETS[1]] * (CEILING / BUDGETS[1])
+        bases[budget] = base
         for name, call in _entry_points().items():
+            if budget == CEILING and not name.startswith("parse"):
+                continue  # the ceiling is a parser's: no other entry point has one
             tried: list[tuple[float, float, str, float, int]] = []
             # A parser reads what its limit admits, in code points, and the rest of the entry points
             # are given as many bytes.
@@ -262,6 +328,8 @@ def main(argv: list[str]) -> int:
                     f" {memory * size / 1024:7.1f}KB {memory:6.1f}x   ({label})"
                 )
             time_ceiling, memory_ceiling = CEILINGS[name]
+            if budget == CEILING and sorts_badly and name in NORMALIZING:
+                time_ceiling *= CEILING / BUDGETS[1]  # a quadratic host takes four times as much
             if not memory_only and slow[0] > time_ceiling * SLACK:
                 failures.append(
                     f"{name} at {budget}: {slow[2]} takes {slow[0]:.1f}x, past {time_ceiling}"
@@ -284,6 +352,19 @@ def main(argv: list[str]) -> int:
             allowed = 128.0 if sorts_badly and name in NORMALIZING else 8 * SLACK
             if growth > allowed:
                 failures.append(f"{name}, {worst}, grows {growth:.1f}x from 256 to 2048")
+        print(f"\ngrowth from 2048 to {CEILING} of a parser's dearest shape, 4 where linear\n")
+        for name in (name for name in CEILINGS if name.startswith("parse")):
+            worst = max(
+                shapes,
+                key=lambda shape, name=name: (
+                    seen[(name, shape, CEILING)] / max(seen[(name, shape, BUDGETS[1])], 1000.0)
+                ),
+            )
+            growth = seen[(name, worst, CEILING)] / max(seen[(name, worst, BUDGETS[1])], 1000.0)
+            print(f"{name:26} {growth:6.1f}x  {worst}")
+            allowed = 32.0 if sorts_badly and name in NORMALIZING else 4 * SLACK
+            if growth > allowed:
+                failures.append(f"{name}, {worst}, grows {growth:.1f}x from 2048 to {CEILING}")
     for failure in failures:
         print("FAILED:", failure)
     print("\nevery ceiling holds" if not failures else f"\n{len(failures)} ceilings do not hold")

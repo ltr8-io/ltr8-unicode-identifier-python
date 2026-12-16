@@ -1,13 +1,15 @@
 """
 The refusals of a parser. A refusal holds nothing of the text: its message, its ``args`` and its
 pickle are made of the rule, an index, the bound and a flag, and a constructor judges each, so a
-pickle that was tampered with is refused as a call of the constructor would be.
+pickle that was tampered with is refused as a call of the constructor would be. A refusal is of one
+of three kinds, none a kind of another: syntax, a constraint that an option moves, and a limit that
+none does.
 """
 
 from typing import Any, get_args
 
 from ._text import plain, position
-from ._types import Constraint, Rule
+from ._types import Constraint, Limit, Rule
 
 # The rules that a parser gives. NOT_NORMALIZED cannot arise: the value of a text is in the form.
 _PARSER_RULES: tuple[Rule, ...] = (
@@ -19,6 +21,7 @@ _PARSER_RULES: tuple[Rule, ...] = (
     "MEDIAL_AT_END",
 )
 _CONSTRAINTS: tuple[Constraint, ...] = get_args(Constraint)
+_LIMITS: tuple[Limit, ...] = get_args(Limit)
 
 _MESSAGES: dict[Rule, str] = {
     "EMPTY": "the value has no character, and an identifier has one at least",
@@ -52,8 +55,9 @@ def check_rule(given: object, allowed: tuple[Rule, ...]) -> Rule:
 
 class IdentifierParserError(ValueError):
     """
-    Raised by every read of a parser that refuses a text. It is an ``IdentifierSyntaxError`` or an
-    ``IdentifierConstraintError``, neither a kind of the other.
+    Raised by every read of a parser that refuses a text. It is an ``IdentifierSyntaxError``, an
+    ``IdentifierConstraintError`` or an ``IdentifierLimitError``, none a kind of another. A later
+    version may add a kind, so a caller keeps a default arm.
     """
 
 
@@ -111,14 +115,15 @@ class IdentifierSyntaxError(IdentifierParserError):
 
 class IdentifierConstraintError(IdentifierParserError):
     """
-    Raised when a text is shorter than the ``min_length`` of a parser or longer than its
-    ``max_length``, in code points. It says that the parser declines the length, and nothing
-    of what the text holds. It holds nothing of the text, as an ``IdentifierSyntaxError`` does not.
+    Raised when the value that a parser's form makes of a text is shorter than the ``min_length`` of
+    the parser or longer than its ``max_length``, in code points. It says that the parser declines
+    the length, and nothing of what the text holds. It holds nothing of the text, as an
+    ``IdentifierSyntaxError`` does not.
 
     Attributes:
         constraint: The option broken, ``'MIN_LENGTH'`` or ``'MAX_LENGTH'``. ``'MAX_LENGTH'`` is
             also the default maximum, where none is set.
-        bound: The figure the text's length was held to: the value of that option, which is the
+        bound: The figure the value's length was held to: the value of that option, which is the
             default where none was set. It is the bound and nothing of the text.
     """
 
@@ -147,5 +152,57 @@ class IdentifierConstraintError(IdentifierParserError):
 
     def __str__(self) -> str:
         if self.constraint == "MIN_LENGTH":
-            return f"the text is of fewer code points than min_length {self.bound}"
-        return f"the text is of more code points than max_length {self.bound}"
+            return f"the value is of fewer code points than min_length {self.bound}"
+        return f"the value is of more code points than max_length {self.bound}"
+
+
+class IdentifierLimitError(IdentifierParserError):
+    """
+    Raised when a text passes a limit that no option moves, so that its receiver stores the value
+    another way or reads it with another reader. It holds nothing of the text: ``str(error)`` is
+    safe to log, and holds the figure, an index and words of the library's.
+
+    Attributes:
+        limit: Which limit. ``'INPUT_LENGTH'``: the text, counted before its form is applied, is
+            of more than 8,192 code points. It is judged before anything else of the text, whether
+            or not the text is an identifier, and whatever ``max_length`` is.
+        bound: The limit's figure, 8,192 for ``'INPUT_LENGTH'``. It is the bound and nothing of the
+            text.
+        index: Where the limit was passed, in code points, as an ``int``: the 8,193rd code point of
+            the text read. It is into the text that was passed, from its start and not from
+            ``pos``, as every index is where no value is held.
+    """
+
+    limit: Limit
+    bound: int
+    index: int
+
+    def __init__(self, limit: Limit, bound: int, index: int) -> None:
+        if not isinstance(limit, str):
+            raise TypeError(f"the limit must be a str, not {type(limit).__name__}")
+        name = plain(limit)
+        known = [candidate for candidate in _LIMITS if candidate == name]
+        if not known:
+            raise ValueError("the limit is not INPUT_LENGTH")
+        held = position(bound, "bound")
+        if held < 0:
+            raise ValueError("the bound is below 0")
+        at = position(index, "index")
+        if at < 0:
+            raise ValueError("the index is below 0")
+        super().__init__(known[0], held, at)
+        self.limit = known[0]
+        self.bound = held
+        self.index = at
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return type(self), self.args
+
+    def __setstate__(self, state: object) -> None:
+        raise TypeError("an IdentifierLimitError has no state to set")
+
+    def __str__(self) -> str:
+        return (
+            f"the text is of more than {self.bound} code points, the input ceiling that no option "
+            f"moves, and the code point at index {self.index} is the first past it"
+        )

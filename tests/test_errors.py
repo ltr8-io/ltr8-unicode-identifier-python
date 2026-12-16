@@ -11,6 +11,7 @@ import pytest
 
 from ltr8.unicode_identifier import (
     IdentifierConstraintError,
+    IdentifierLimitError,
     IdentifierParser,
     IdentifierParserError,
     IdentifierProfile,
@@ -83,12 +84,31 @@ def test_a_constraint_error_has_a_constraint_and_a_bound() -> None:
     assert not isinstance(error, IdentifierSyntaxError)
 
 
+def test_a_limit_error_has_a_limit_a_bound_and_an_index() -> None:
+    error = IdentifierLimitError("INPUT_LENGTH", 8192, 8192)
+    assert (error.limit, error.bound, error.index) == ("INPUT_LENGTH", 8192, 8192)
+    assert type(error.bound) is int and type(error.index) is int
+    assert error.args == ("INPUT_LENGTH", 8192, 8192)
+    assert str(error) == (
+        "the text is of more than 8192 code points, the input ceiling that no option moves, "
+        "and the code point at index 8192 is the first past it"
+    )
+    assert "octets" not in str(error) and "UTF-8" not in str(error)
+    assert isinstance(error, IdentifierParserError) and isinstance(error, ValueError)
+    assert not isinstance(error, IdentifierSyntaxError | IdentifierConstraintError)
+    assert not isinstance(IdentifierSyntaxError("EMPTY", 0), IdentifierLimitError)
+    assert not isinstance(IdentifierConstraintError("MIN_LENGTH", 1), IdentifierLimitError)
+    assert not hasattr(error, "in_value") and not hasattr(error, "constraint")
+
+
 @pytest.mark.parametrize(
     "error",
     [
         IdentifierSyntaxError("EMPTY", 0),
         IdentifierSyntaxError("MEDIAL_AT_END", 7, True),
         IdentifierConstraintError("MIN_LENGTH", 3),
+        IdentifierLimitError("INPUT_LENGTH", 8192, 8192),
+        IdentifierLimitError("INPUT_LENGTH", 8192, 10_000),
     ],
 )
 def test_an_error_pickles_and_copies_by_its_constructor(error: IdentifierParserError) -> None:
@@ -108,6 +128,13 @@ def test_an_error_pickles_and_copies_by_its_constructor(error: IdentifierParserE
         (IdentifierConstraintError, ("MAX", 3)),
         (IdentifierConstraintError, ("MAX_LENGTH", -3)),
         (IdentifierConstraintError, ("MAX_LENGTH", True)),
+        (IdentifierLimitError, ("MAX_LENGTH", 8192, 8192)),
+        (IdentifierLimitError, ("INPUT", 8192, 8192)),
+        (IdentifierLimitError, (b"INPUT_LENGTH", 8192, 8192)),
+        (IdentifierLimitError, ("INPUT_LENGTH", -1, 8192)),
+        (IdentifierLimitError, ("INPUT_LENGTH", 8192, -1)),
+        (IdentifierLimitError, ("INPUT_LENGTH", True, 8192)),
+        (IdentifierLimitError, ("INPUT_LENGTH", 8192, "8192")),
     ],
 )
 def test_an_error_made_by_hand_or_by_a_pickle_is_judged(
@@ -123,6 +150,8 @@ def test_an_error_takes_no_state_after_it_is_made() -> None:
     error = IdentifierSyntaxError("EMPTY", 0)
     with pytest.raises(TypeError):
         error.__setstate__({"index": 5})
+    with pytest.raises(TypeError):
+        IdentifierLimitError("INPUT_LENGTH", 8192, 8192).__setstate__({"index": 5})
     forged = _Forged(lambda: None, ())
     assert forged.arguments == ()
 
@@ -222,6 +251,25 @@ def test_a_refusal_of_a_length_holds_nothing_of_the_text(text: str) -> None:
     for reached in _texts_reached(refusal):
         assert not _holds_a_piece(reached), reached
     assert not _holds_a_piece(repr(refusal)) and not _holds_a_piece(str(refusal))
+
+
+@pytest.mark.parametrize("character", ["\u00e9", "\u5bc6", "\U0001f9e8", "\ud835"])
+def test_a_refusal_of_the_input_ceiling_holds_nothing_of_the_text(character: str) -> None:
+    refusal = PARSER.refusal(character * 8193)
+    assert isinstance(refusal, IdentifierLimitError)
+    assert (refusal.limit, refusal.bound, refusal.index) == ("INPUT_LENGTH", 8192, 8192)
+    assert refusal.__context__ is None and refusal.__cause__ is None
+    for reached in _texts_reached(refusal):
+        assert character not in str(reached), reached
+    shown = [str(refusal), repr(refusal), *map(repr, refusal.args), repr(vars(refusal))]
+    for spelling in _spellings(character):
+        # The numbers a message holds are the figure and an index.
+        if not spelling.isdigit():
+            assert all(spelling not in item for item in shown), (spelling, shown)
+    for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+        assert character.encode("utf-8", "surrogatepass") not in pickle.dumps(
+            refusal, protocol=protocol
+        )
 
 
 def _spellings(character: str) -> list[str]:

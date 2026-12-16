@@ -26,6 +26,7 @@ import pytest
 
 from ltr8.unicode_identifier import (
     IdentifierConstraintError,
+    IdentifierLimitError,
     IdentifierParser,
     IdentifierProfile,
     IdentifierSyntaxError,
@@ -52,7 +53,8 @@ HUB = "LTR8_HUB_UNICODE_IDENTIFIER"
 # The cases of each file at the commit pinned, from the hub's table of the families, so that a
 # moved pin shows what it brings.
 FAMILIES = {
-    "choice-lengths.json": 90,
+    "choice-ceiling.json": 38,
+    "choice-lengths.json": 101,
     "choice-octets.json": 257,
     "choice-surrogates.json": 39,
     "first-fault.json": 27,
@@ -67,21 +69,24 @@ FAMILIES = {
     "shapes.json": 85,
     "values.json": 74,
 }
-TOTAL = 1_810
+TOTAL = 1_859
 # What the hub's README lists under The capabilities, by the number of cases that mark each.
-CAPABILITIES = {"joiners": 107, "lone_surrogates": 39, "octets": 257}
+CAPABILITIES = {"joiners": 107, "lone_surrogates": 42, "octets": 266}
 # The port reads a ``str``, so it lacks ``octets``. On a host of Unicode 15.0, where U+200C and
 # U+200D are no ``XID_Continue``, it lacks ``joiners`` as well.
 DECLARED: frozenset[str] = frozenset({"octets", "joiners"} if HOST_IS_15_0 else {"octets"})
-SKIPPED = {"octets": 257} | ({"joiners": 107} if HOST_IS_15_0 else {})
+SKIPPED = {"octets": 266} | ({"joiners": 107} if HOST_IS_15_0 else {})
 # The cases that state a length below 0, which an unsigned integer could not hold. This port holds
 # them, and refuses each.
 BELOW_ZERO = 6
-FORMS_OF_THE_SUITE = {"identifier": 1_810}
+FORMS_OF_THE_SUITE = {"identifier": 1_859}
 
 # What the hub's README says of the format.
 
 _LARGEST = 2**53 - 1
+# The limits the hub's README lists, by reason, with each figure. A text over one is refused as a
+# limit, which this port raises as an ``IdentifierLimitError``, and an index is into the text.
+LIMITS = {"INPUT_LENGTH": 8192}
 _REASONS = {
     "EMPTY": True,
     "NOT_START_CHARACTER": True,
@@ -128,7 +133,7 @@ FORMAT = Format(
         "min_length": _is_int,
         "max_length": _is_int,
     },
-    reasons=_REASONS,
+    reasons={**_REASONS, **dict.fromkeys(LIMITS, True)},
     constraints=frozenset(LENGTH_OPTIONS),
     defaults=frozenset({"max_length"}),
     reads=True,
@@ -180,6 +185,8 @@ def _answer(call: Callable[[], Any], expected: tuple[Any, ...] | None = None) ->
         return ("refused", error.rule, error.index, error.in_value)
     except IdentifierConstraintError as error:
         return ("broken", error.constraint)
+    except IdentifierLimitError as error:
+        return ("limit", error.limit, error.bound, error.index)
     except Exception as error:  # whatever else is raised fails the case, and not the run
         return ("raised", repr(error))
     if isinstance(answer, bool):
@@ -190,6 +197,8 @@ def _answer(call: Callable[[], Any], expected: tuple[Any, ...] | None = None) ->
         return ("refused", answer.rule, answer.index, answer.in_value)
     if isinstance(answer, IdentifierConstraintError):
         return ("broken", answer.constraint)
+    if isinstance(answer, IdentifierLimitError):
+        return ("limit", answer.limit, answer.bound, answer.index)
     if type(answer) is not str:
         return ("raised", f"{type(answer).__name__} is no str")
     return ("read", answer)
@@ -199,6 +208,10 @@ def _expected(case: Case, start: int) -> tuple[object, ...]:
     match case.outcome:
         case Refused(reason, index, stated):
             assert index is not None
+            if reason in LIMITS:
+                # A limit holds no value: its index is into the text, from its start.
+                assert stated is None, f"{case.id} states a value of a limit"
+                return ("limit", reason, LIMITS[reason], index + start)
             # An index is into the value where there is one, and into the text otherwise.
             return (
                 ("refused", reason, index, True)
@@ -264,7 +277,7 @@ def _judge_value(case: Case, parser: IdentifierParser) -> list[str]:
     """The value of a refusal is what the form makes of the text, exactly where it is another."""
     outcome = case.outcome
     assert case.text is not None
-    if not isinstance(outcome, Refused):
+    if not isinstance(outcome, Refused) or outcome.reason in LIMITS:
         return []
     form = parser.profile.normalization
     made = normalize(form, case.text)
@@ -380,7 +393,7 @@ def test_asks_every_case_there_is() -> None:
     assert report.faults == []
     assert report.failed == {}
     assert report.by_file == FAMILIES
-    assert report.files == len(FAMILIES) == 14
+    assert report.files == len(FAMILIES) == 15
     assert report.cases == TOTAL == sum(FAMILIES.values())
     cases = _cases()
     assert Counter(case.format for case in cases) == FORMS_OF_THE_SUITE
@@ -408,9 +421,62 @@ def test_asks_every_case_there_is() -> None:
     assert len(below) == BELOW_ZERO
     assert all(isinstance(case.outcome, NoParser) for case in below)
     assert all(not marks_of(case) & DECLARED for case in below)
-    # The 39 cases of a lone surrogate are run.
+    # The 42 cases of a lone surrogate are run.
     run = [case for case in cases if not marks_of(case) & DECLARED]
-    assert sum("lone_surrogates" in case.capabilities for case in run) == 39
+    assert sum("lone_surrogates" in case.capabilities for case in run) == 42
+
+
+def _hub_limits() -> list[tuple[str, str, int]]:
+    """The rows of the table that the hub's README lists its limits in, under ``## The limits``."""
+    other = os.environ.get(HUB)
+    base = Path(other) / "conformance" if other else ROOT / ".references" / "conformance"
+    lines = (base / "cases" / "README.md").read_text(encoding="utf-8").splitlines()
+    start = lines.index("## The limits")
+    rows: list[tuple[str, str, int]] = []
+    header = False
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not line.startswith("|") or len(cells) != 4:
+            continue
+        if cells[0] == "Refusal":
+            header = True
+        elif header and not set(cells[0]) <= {"-"}:
+            rows.append((cells[0].strip("`"), cells[1].strip("`"), int(cells[3].replace(",", ""))))
+    return rows
+
+
+def test_the_hub_lists_exactly_the_one_limit_and_this_port_has_its_kind() -> None:
+    # A limit that the hub adds, or one it takes away, is a change of this port's: the reader fails
+    # and says so, and does not pass a suite that holds a refusal it does not know.
+    assert _hub_limits() == [("INPUT_LENGTH", "identifier", 8192)]
+    assert LIMITS == {"INPUT_LENGTH": 8192}
+    refused = {
+        case.outcome.reason
+        for case in _cases()
+        if isinstance(case.outcome, Refused) and case.outcome.reason in LIMITS
+    }
+    assert refused == set(LIMITS)
+
+
+def test_each_case_of_the_input_ceiling_is_refused_as_the_limit_with_its_figure_and_index() -> None:
+    cases = [c for c in _cases() if isinstance(c.outcome, Refused) and c.outcome.reason in LIMITS]
+    assert len(cases) == 25
+    # The 6 of octets are skipped, since the port reads no octets, and the 19 of a text are run.
+    run = [case for case in cases if not marks_of(case) & DECLARED]
+    assert len(run) == 19 and all(case.text is not None for case in run)
+    for case in run:
+        assert isinstance(case.outcome, Refused) and case.outcome.value is None
+        assert case.outcome.index == 8192, case.id
+        text = case.text or ""
+        assert len(text) > 8192
+        parser = _parser(case.options)
+        refusal = parser.refusal(text)
+        assert isinstance(refusal, IdentifierLimitError), case.id
+        assert (refusal.limit, refusal.bound, refusal.index) == ("INPUT_LENGTH", 8192, 8192)
+        with pytest.raises(IdentifierLimitError):
+            parser.parse(text)
 
 
 def test_no_test_skips_and_one_that_does_fails(pytester: pytest.Pytester) -> None:
@@ -540,7 +606,12 @@ def test_finds_a_wrong_value_of_a_refusal_and_a_value_that_is_missing_or_added()
         _fails(case, replace(case, outcome=replace(case.outcome, value=value + "a")), "value")
         _fails(case, replace(case, outcome=replace(case.outcome, value=None)), "value")
     bare = _first_and_last(
-        lambda c: isinstance(c.outcome, Refused) and c.outcome.value is None and c.text is not None
+        lambda c: (
+            isinstance(c.outcome, Refused)
+            and c.outcome.value is None
+            and c.outcome.reason not in LIMITS
+            and c.text is not None
+        )
     )
     for case in bare:
         assert isinstance(case.outcome, Refused) and case.text is not None
@@ -554,6 +625,49 @@ def test_finds_a_wrong_constraint_and_a_wrong_length() -> None:
         other = "min_length" if case.outcome.constraint == "max_length" else "max_length"
         _fails(case, replace(case, outcome=Broken(other)), "parse", "refusal")
         _fails(case, replace(case, outcome=Accepted("a", None)), "parse", "is_valid")
+
+
+def _limits() -> Callable[[Case], bool]:
+    return lambda case: isinstance(case.outcome, Refused) and case.outcome.reason in LIMITS
+
+
+def test_finds_a_wrong_limit_a_wrong_figure_and_a_wrong_index_of_it() -> None:
+    cases = _first_and_last(_limits())
+    assert len(cases) == 2
+    for case in cases:
+        assert isinstance(case.outcome, Refused) and case.outcome.index is not None
+        index = case.outcome.index
+        for wrong in (
+            replace(case, outcome=replace(case.outcome, reason="NOT_START_CHARACTER")),
+            replace(case, outcome=replace(case.outcome, reason="EMPTY")),
+            replace(case, outcome=replace(case.outcome, index=index + 1)),
+            replace(case, outcome=replace(case.outcome, index=index - 1)),
+            replace(case, outcome=Broken("max_length")),
+            replace(case, outcome=Accepted("a", None)),
+        ):
+            _fails(case, wrong, "parse", "refusal")
+    # A syntax refusal stated as the limit, and so a constraint, is found.
+    for case in _first_and_last(
+        lambda c: (
+            isinstance(c.outcome, Refused)
+            and c.outcome.reason == "NOT_START_CHARACTER"
+            and c.outcome.value is None
+        )
+    ):
+        assert isinstance(case.outcome, Refused)
+        _fails(case, replace(case, outcome=replace(case.outcome, reason="INPUT_LENGTH")), "parse")
+    for case in _first_and_last(lambda c: isinstance(c.outcome, Broken)):
+        _fails(case, replace(case, outcome=Refused("INPUT_LENGTH", 8192)), "parse", "refusal")
+
+
+def test_finds_a_figure_of_the_limit_that_is_not_the_hubs(monkeypatch: pytest.MonkeyPatch) -> None:
+    case = _first_and_last(_limits())[0]
+    assert _report().failed.get(case.id) is None
+    for figure in (8191, 8193):
+        monkeypatch.setitem(LIMITS, "INPUT_LENGTH", figure)
+        report = _planted(case)
+        assert list(report.failed) == [case.id], figure
+        assert any("limit" in line for line in report.failed[case.id])
 
 
 def test_finds_options_that_make_a_parser_where_none_is_to_be_and_none_where_one_is() -> None:
@@ -611,4 +725,4 @@ def test_the_hubs_tool_plants_faults_of_layout_and_the_reader_finds_those_it_rea
     assert len(notes) == 4
     report = run_suite(read_suite(out, FORMATS))
     found = {fault.split(":")[0] for fault in report.faults}
-    assert {"suite", "first-fault.json"} <= found, (notes, report.faults)
+    assert {"suite", "choice-surrogates.json"} <= found, (notes, report.faults)

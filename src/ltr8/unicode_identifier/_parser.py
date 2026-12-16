@@ -1,8 +1,9 @@
 """
 The parser of identifiers. It judges a text in the contract's order and refuses for the first
-thing wrong: the length in code points, a lone surrogate, and then the value that the profile's
-form makes of the text, as ``IdentifierProfile.violation`` judges one. A refusal is made where it
-is raised and held by no name, since a frame that names it is a cycle for the collector.
+thing wrong: the text's length against the input ceiling, a lone surrogate, the length of the value
+that the profile's form makes of the text, and then that value, as ``IdentifierProfile.violation``
+judges one. A refusal is made where it is raised and held by no name, since a frame that names it
+is a cycle for the collector.
 """
 
 import re
@@ -11,14 +12,17 @@ from typing import Any, Final, NamedTuple, final
 
 from ltr8.unicode_units import is_longer_than_code_points, is_shorter_than_code_points
 
-from ._errors import IdentifierConstraintError, IdentifierSyntaxError
+from ._errors import IdentifierConstraintError, IdentifierLimitError, IdentifierSyntaxError
 from ._forms import apply
 from ._profile import IdentifierProfile, judge
 from ._text import position
-from ._types import Constraint, Rule
+from ._types import Constraint, Limit, Rule
 
 DEFAULT_MAX_LENGTH: Final = 256
 UPPER_BOUND: Final = 2048
+# The most code points of a text, counted before its form: a limit, which no option moves. It guards
+# the cost of the form.
+INPUT_CEILING: Final = 8192
 
 # A lone surrogate is the only character that no UTF-8 encodes.
 _SURROGATE = re.compile("[\\ud800-\\udfff]")
@@ -33,6 +37,12 @@ class _Syntax(NamedTuple):
 class _Constraint(NamedTuple):
     constraint: Constraint
     bound: int
+
+
+class _Limit(NamedTuple):
+    limit: Limit
+    bound: int
+    where: int
 
 
 def _no_subclass(cls: type) -> None:
@@ -68,20 +78,24 @@ class IdentifierParser:
 
     A parser puts the text in the profile's form and judges what that makes. It answers the value,
     which is the text itself where the text is in the form already, and refuses a text that is no
-    identifier with an ``IdentifierSyntaxError``, or that is of a length it declines with an
-    ``IdentifierConstraintError``. That a text reads does not say that the text is an identifier as
+    identifier with an ``IdentifierSyntaxError``, a value of a length it declines with an
+    ``IdentifierConstraintError``, and a text of more than 8,192 code points with an
+    ``IdentifierLimitError``. That a text reads does not say that the text is an identifier as
     it stands: ``violation`` of the profile refuses ``E`` and U+0301 in two code points under a
     profile in NFC, and a parser of that profile reads it. A caller who compares or keeps a name
     keeps the value, never the text.
 
-    The length is the text's in code points, as the text is given and before its form is applied,
-    and is asked before any character is read: a character is one whatever its octets, and so is a
-    lone surrogate. ltr8-unicode-units counts it. A text reads in time and memory that are linear
-    in it, up to the default maximum of 256 code points or the 2,048 that the option may raise it
-    to, but for the host's own
-    ``unicodedata.normalize``: on CPython 3.12.0, 3.13.0 and 3.14.0 it is quadratic in a run of
-    marks, and in U+0F81, and a parser whose form normalizes takes up to 64 times as long for a
-    text 8 times as long. The length limit bounds that, and the README says what it costs.
+    A text is judged in this order, and refused for the first that refuses it: its length against
+    the input ceiling of 8,192 code points, as it is given and before its form is applied; a lone
+    surrogate; the form, which refuses nothing; the length of the value that the form makes, against
+    ``min_length`` and then ``max_length``; and the value, as ``violation`` judges it. A length is
+    in code points, a character being one whatever its octets and a lone surrogate one, as
+    ltr8-unicode-units counts it. ``min_length`` and ``max_length`` count the value, which the form
+    may make shorter or longer than the text: ``E`` and U+0301 are two code points, and ``NFC``
+    makes one. A text reads in time and memory that are linear in it, up to the input ceiling, but
+    for the host's own ``unicodedata.normalize``: on CPython 3.12.0, 3.13.0 and 3.14.0 it is
+    quadratic in a run of marks, and in U+0F81. The input ceiling bounds that, and the README says
+    what it costs.
 
     It is immutable, so it may be shared between threads. Two parsers made of the same options,
     once resolved, are equal, and equal parsers answer every text alike: ``max_length=256`` and
@@ -89,7 +103,7 @@ class IdentifierParser:
 
     Args:
         profile: The ``IdentifierProfile`` whose identifiers it reads.
-        min_length: The least code points of a text, 0 where it is none.
+        min_length: The least code points of a value, 0 where it is none.
         max_length: The most, 256 where it is none, and 2,048 at the most.
 
     Raises:
@@ -128,15 +142,15 @@ class IdentifierParser:
 
     @property
     def min_length(self) -> int:
-        """The least code points of a text, 0 where none was set."""
+        """The least code points of a value, 0 where none was set."""
         return self._min
 
     @property
     def max_length(self) -> int:
-        """The most code points of a text, 256 where none was set."""
+        """The most code points of a value, 256 where none was set."""
         return self._max
 
-    def _read(self, text: str, pos: int, endpos: int) -> str | _Syntax | _Constraint:
+    def _read(self, text: str, pos: int, endpos: int) -> str | _Syntax | _Constraint | _Limit:
         """The value that ``text[pos:endpos]`` reads to, or why it does not."""
         if not isinstance(text, str):
             raise TypeError(f"the text must be a str, not {type(text).__name__}")
@@ -144,12 +158,11 @@ class IdentifierParser:
         size = str.__len__(text)
         start = min(max(position(pos, "pos"), 0), size)
         end = max(min(position(endpos, "endpos"), size), start)
-        # The range's code points, a lone surrogate one, as ltr8-unicode-units counts them.
-        if is_shorter_than_code_points(text, self._min, start, end):
-            return _Constraint("MIN_LENGTH", self._min)
-        if is_longer_than_code_points(text, self._max, start, end):
-            return _Constraint("MAX_LENGTH", self._max)
-        # No more than 2,048 code points are copied, and a plain ``str`` is made of a subclass.
+        # The range's code points, a lone surrogate one, as ltr8-unicode-units counts them. A text
+        # past the ceiling is refused as it is given, before it is copied or any form asks of it.
+        if is_longer_than_code_points(text, INPUT_CEILING, start, end):
+            return _Limit("INPUT_LENGTH", INPUT_CEILING, start + INPUT_CEILING)
+        # No more than 8,192 code points are copied, and a plain ``str`` is made of a subclass.
         part = str.__getitem__(text, slice(start, end))
         found = _SURROGATE.search(part)
         if found is not None:
@@ -158,6 +171,11 @@ class IdentifierParser:
                 "NOT_START_CHARACTER" if at == start else "NOT_IDENTIFIER_CHARACTER", at, False
             )
         value = apply(self._profile._form, part)
+        # The value's length, which only the form makes known. It is the value and not the text.
+        if is_shorter_than_code_points(value, self._min):
+            return _Constraint("MIN_LENGTH", self._min)
+        if is_longer_than_code_points(value, self._max):
+            return _Constraint("MAX_LENGTH", self._max)
         changed = value != part
         fault = judge(self._profile, value, False)
         if fault is None:
@@ -174,11 +192,12 @@ class IdentifierParser:
         where it is in the form already.
 
         ``pos`` and ``endpos`` read a part of a larger text as ``re.Pattern.match`` does, and the
-        length asked is the part's. An index of a refusal that holds no value is into the whole
-        text.
+        length against the input ceiling is the part's. An index of a refusal that holds no value is
+        into the whole text.
 
         Raises:
-            IdentifierConstraintError: if the length is below ``min_length`` or above
+            IdentifierLimitError: if the text is of more than 8,192 code points.
+            IdentifierConstraintError: if the value's length is below ``min_length`` or above
                 ``max_length``.
             IdentifierSyntaxError: if the text is no identifier: a lone surrogate, or what
                 ``violation`` finds of the value.
@@ -190,7 +209,7 @@ class IdentifierParser:
         raise _error(result)
 
     def try_parse(self, text: str, /, pos: int = 0, endpos: int = sys.maxsize) -> str | None:
-        """As ``parse``, with None in place of either refusal. A wrong type still raises."""
+        """As ``parse``, with None in place of any refusal. A wrong type still raises."""
         result = self._read(text, pos, endpos)
         return result if isinstance(result, str) else None
 
@@ -200,7 +219,7 @@ class IdentifierParser:
 
     def refusal(
         self, text: str, /, pos: int = 0, endpos: int = sys.maxsize
-    ) -> IdentifierSyntaxError | IdentifierConstraintError | None:
+    ) -> IdentifierSyntaxError | IdentifierConstraintError | IdentifierLimitError | None:
         """
         The refusal that ``parse`` would raise, answered and not raised, or None where the text
         reads. It holds what the raised one does, and no more.
@@ -242,7 +261,11 @@ def _parser(profile: IdentifierProfile, min_length: int, max_length: int) -> Ide
     return IdentifierParser(profile, min_length=min_length, max_length=max_length)
 
 
-def _error(result: _Syntax | _Constraint) -> IdentifierSyntaxError | IdentifierConstraintError:
+def _error(
+    result: _Syntax | _Constraint | _Limit,
+) -> IdentifierSyntaxError | IdentifierConstraintError | IdentifierLimitError:
     if isinstance(result, _Syntax):
         return IdentifierSyntaxError(result.rule, result.where, result.in_value)
+    if isinstance(result, _Limit):
+        return IdentifierLimitError(result.limit, result.bound, result.where)
     return IdentifierConstraintError(result.constraint, result.bound)

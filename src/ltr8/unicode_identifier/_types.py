@@ -39,6 +39,9 @@ RestrictionLevel: TypeAlias = Literal[
 ]
 # A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 Constraint: TypeAlias = Literal["MIN_LENGTH", "MAX_LENGTH"]
+# A limit is a bound that no option moves. A minor version may add one; a caller that matches every
+# limit keeps a default arm.
+Limit: TypeAlias = Literal["INPUT_LENGTH"]
 
 UNICODE_VERSIONS: tuple[UnicodeVersion, ...] = get_args(UnicodeVersion)
 NORMALIZATIONS: tuple[Normalization, ...] = get_args(Normalization)
