@@ -44,8 +44,8 @@ Three of the project's rules bear on every change here:
   change still releases the number. A patch is this port's alone: a fix to a defect against the
   suite, to the cost or to the build, or packaging Python alone needs. It changes no surface and
   no answer the suite asks for, and moves no other port's number. A prerelease is this port's own
-  and claims no alignment. `pyproject.toml` holds
-  `0.0.0.dev0` and the classifier `Private :: Do Not Upload` until the owner agrees a first one.
+  and claims no alignment. `pyproject.toml` holds the version of the release, `1.1.0`, and no
+  `Private :: Do Not Upload` classifier.
 
 ## Provenance
 

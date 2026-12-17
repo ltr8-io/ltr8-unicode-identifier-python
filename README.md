@@ -13,14 +13,12 @@ which characters start an identifier, which continue it, which stand only betwee
 what form a value is made in. It is not a lexer, and it does not decide what a program does with
 two names that look alike. It reads a `str`, and its one dependency is of the same family.
 
-Nothing is released. The version on `main` is a development one, and PyPI refuses the package.
-
 ## Requirements
 
 Python 3.12 or later, and one dependency,
 [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units-python), 1.0 and below 2, which
 counts a text's code points against a limit and has none of its own. The package is
-`ltr8-unicode-identifier` and the module is `ltr8.unicode_identifier`. Once it is released:
+`ltr8-unicode-identifier` and the module is `ltr8.unicode_identifier`:
 
 ```
 pip install ltr8-unicode-identifier
