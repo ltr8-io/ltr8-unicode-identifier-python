@@ -5,6 +5,8 @@ in every port; its patch is this port's own.
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-17
+
 The first release. It answers the profiles and the parser of UAX #31, the normalization forms of
 UAX #15 with `NFKC_Casefold`, and the skeletons, confusables and restriction levels of UTS #39. The
 package depends on `ltr8-unicode-units` 1.0 and below 2, of the ltr8 family, which counts a length.
