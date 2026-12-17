@@ -45,8 +45,7 @@ Three of the project's rules bear on every change here:
   suite, to the cost or to the build, or packaging Python alone needs. It changes no surface and
   no answer the suite asks for, and moves no other port's number. A prerelease is this port's own
   and claims no alignment. `pyproject.toml` holds the version of the release, `1.1.0`, and no
-  `Private :: Do Not Upload` classifier. After a release a pull request sets the next development
-  version, as in Releasing.
+  `Private :: Do Not Upload` classifier.
 
 ## Provenance
 
