@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ltr8-unicode-identifier"
-version = "1.1.0"
+version = "1.1.1.dev0"
 description = "Unicode identifiers (UAX #31), forms (UAX #15), confusables and levels (UTS #39)."
 readme = "README.md"
 authors = [{ name = "David Ryan", email = "oobles@users.noreply.github.com" }]
