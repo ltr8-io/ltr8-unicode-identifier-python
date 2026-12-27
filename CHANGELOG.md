@@ -15,6 +15,11 @@ in every port; its patch is this port's own.
   own.
 - **Breaking: the profile is given by keyword**: `IdentifierFormat(profile=...)`, and it is
   `IdentifierProfile()` where none is given.
+- **Breaking: `IdentifierConstraintError.args` hold three, `(constraint, bound, count)`**, where in
+  1.1 they held two, `(constraint, bound)`. A caller that unpacked them, `constraint, bound =
+  error.args`, unpacks three, or reads `error.constraint` and `error.bound`; one that compared
+  `args` with a pair compares a triple. An error made with two arguments, as 1.1 made it, has
+  `args` of `(constraint, bound, None)`.
 - **Added: `IdentifierFormat`**, which reads and writes an identifier of one profile under one set
   of options.
   - `IdentifierFormat(*, profile, min_length, max_length, read_refusal, write_refusal)`, each by
@@ -40,9 +45,9 @@ in every port; its patch is this port's own.
     and call no refusal.
 - **Added: `IdentifierConstraintError.count`**, the code points of the value held to the bound: of
   the value the form made of the range read, or of the text to write. It is the third argument,
-  `IdentifierConstraintError(constraint, bound, count=None)`, and the third of `args`, which now
-  holds three where it held two; a caller that makes one with two arguments has a `count` of
-  `None`. Its message is unchanged.
+  `IdentifierConstraintError(constraint, bound, count=None)`, and the third of `args` (the break
+  above); a caller that makes one with two arguments has a `count` of `None`. Its message is
+  unchanged.
 - **Changed: no method of a `str` subclass is called** by a read, a write or a check, and a name
   given as an option is made the plain `str` it holds by `str.__str__` before it is judged. A type
   is asked of `type()` and not of `isinstance`, so an object that is no `str` but whose

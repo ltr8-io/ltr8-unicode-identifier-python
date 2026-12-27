@@ -256,9 +256,11 @@ The parser is gone, and a format takes its place. Each call of 1.1 and the one t
 | `parser.try_parse(text, pos, endpos)` | `fmt.try_read(text, pos, endpos)` |
 | `parser.is_valid(text, pos, endpos)` | `fmt.is_valid(text, pos, endpos)` |
 | `parser.refusal(text, pos, endpos)` | `fmt.read` in a `try`, which raises the same error; or a refusal of the caller's own |
+| `constraint, bound = error.args`, of an `IdentifierConstraintError` | `constraint, bound, count = error.args`, or `error.constraint` and `error.bound`: `args` hold three |
 
 A format reads every text a parser of the same options read, to the same identifier, and refuses
-every other with the same error.
+every other with the same error. An `IdentifierConstraintError` holds the count beside them, the
+third of its `args`, which held two in 1.1: that is a break for a caller that unpacked them.
 
 ## Rules a newcomer meets
 
