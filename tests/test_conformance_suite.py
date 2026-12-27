@@ -30,7 +30,9 @@ from ltr8.unicode_identifier import (
     IdentifierLimitError,
     IdentifierProfile,
     IdentifierSyntaxError,
+    normalize,
 )
+from ltr8.unicode_identifier import _format as format_module
 from tests import LONE, refusal_of
 from tests.suite_reader import (
     Accepted,
@@ -178,14 +180,36 @@ Read = Callable[..., Any]
 
 
 def _broken(error: IdentifierConstraintError) -> tuple[object, ...]:
-    """A length refusal, whose count is of the value held to the bound and on the side of it
-    that the constraint names: the suite states no count yet, so the runner asks that much."""
+    """A length refusal, with its count and its bound, each compared exactly."""
     count = error.count
     if type(count) is not int:
         return ("raised", f"a length refusal of no count: {count!r}")
-    if not (count < error.bound if error.constraint == "MIN_LENGTH" else count > error.bound):
-        return ("raised", f"a count of {count}, on the wrong side of {error.bound}")
-    return ("broken", error.constraint)
+    return ("broken", error.constraint, count, error.bound)
+
+
+def count_of(case: Case) -> int:
+    """
+    The code points of the value that the case's form makes of its text: the figure a length bound
+    judges, and so the count of a length refusal, of a read and of a write. The suite states no
+    count until version 3 of the case format, so the runner works it out. The four forms of UAX #15
+    are the host's ``unicodedata``; ``NONE`` changes nothing, and ``ASCII_CASEFOLD`` lowers one
+    letter to one; ``NFKC_CASEFOLD`` has no form in the host, and is the library's ``normalize``,
+    whose values the suite's cases of that form state.
+    """
+    assert case.text is not None
+    form = case.options.get("normalization", "NFC")
+    if form in ("NONE", "ASCII_CASEFOLD"):
+        return len(case.text)
+    if form == "NFKC_CASEFOLD":
+        return len(normalize("NFKC_CASEFOLD", case.text))
+    return len(unicodedata.normalize(form, case.text))
+
+
+def _bound_of(case: Case, constraint: str) -> object:
+    """The bound a constraint names, as the case's options give it, or by default."""
+    if constraint == "MAX_LENGTH":
+        return case.options.get("max_length", 256)
+    return case.options.get("min_length")
 
 
 def _answer(call: Callable[[], Any], expected: tuple[Any, ...] | None = None) -> tuple[object, ...]:
@@ -226,7 +250,8 @@ def _expected(case: Case, start: int) -> tuple[object, ...]:
             assert stated is None, f"{case.id} states a value of a refusal"
             return ("refused", reason, index + start)
         case Broken(constraint):
-            return ("broken", constraint.upper())
+            name = constraint.upper()
+            return ("broken", name, count_of(case), _bound_of(case, name))
         case Accepted(value):
             return ("read", value)
     raise AssertionError(f"{case.id} states no answer to a read")
@@ -677,6 +702,41 @@ def test_finds_a_wrong_constraint_and_a_wrong_length() -> None:
         other = "min_length" if case.outcome.constraint == "max_length" else "max_length"
         _fails(case, replace(case, outcome=Broken(other)), "read", "read_str")
         _fails(case, replace(case, outcome=Accepted("a", None)), "read", "is_valid")
+
+
+def test_finds_a_count_one_more_or_one_less_of_a_read_and_of_a_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The library's refusal is made to answer a count off by one, of a read or of a write, and the
+    # runner fails the case in exactly the entry points that raise it.
+    def read_length(change: int) -> Callable[..., Exception]:
+        def length(self: object, *handed: Any) -> Exception:
+            constraint, count, bound = handed[-3:]
+            return IdentifierConstraintError(constraint, bound, count + change)
+
+        return length
+
+    cases = _first_and_last(lambda case: isinstance(case.outcome, Broken))
+    constraints = set()
+    for case in [*cases, *_first_and_last(_broken_by("min_length"))]:
+        assert isinstance(case.outcome, Broken) and _report().failed.get(case.id) is None
+        constraints.add(case.outcome.constraint)
+        for change in (1, -1):
+            for refusal, checks in (
+                ("_LibraryReadRefusal", {"read", "read_str", "read_value"}),
+                ("_LibraryWriteRefusal", {"write"}),
+            ):
+                with monkeypatch.context() as patch:
+                    patch.setattr(getattr(format_module, refusal), "length", read_length(change))
+                    report = _planted(case)
+                assert list(report.failed) == [case.id], (case.id, change, refusal)
+                found = {line.split(" ")[0].rstrip(":") for line in report.failed[case.id]}
+                assert found == checks, (case.id, change, refusal, report.failed[case.id])
+    assert constraints == {"max_length", "min_length"}
+
+
+def _broken_by(constraint: str) -> Callable[[Case], bool]:
+    return lambda case: isinstance(case.outcome, Broken) and case.outcome.constraint == constraint
 
 
 def _limits() -> Callable[[Case], bool]:

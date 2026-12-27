@@ -125,6 +125,11 @@ Each is easy to break silently; the test that holds it is named.
 
 - **The suite is run for every case and every entry point**, with the range of a larger text, and
   a planted wrong answer in any family fails it. `test_conformance_suite.py`.
+- **The runner compares the count and the bound of every length refusal exactly**, of a read and
+  of a write: the code points of the value the case's form makes of its text (`count_of`), which
+  the suite states only from version 3 of the case format. A count one more or one less, of a read
+  or of a write, fails it.
+  `test_finds_a_count_one_more_or_one_less_of_a_read_and_of_a_write`.
 - **A refusal holds nothing of the text**: not its message, `args`, attributes, `__context__`,
   `__cause__` nor pickle, and no character of it written, escaped or named by its code point.
   `test_a_refusal_holds_nothing_of_the_text`,
