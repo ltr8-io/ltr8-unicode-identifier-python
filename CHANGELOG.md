@@ -43,6 +43,10 @@ in every port; its patch is this port's own.
   `IdentifierConstraintError(constraint, bound, count=None)`, and the third of `args`, which now
   holds three where it held two; a caller that makes one with two arguments has a `count` of
   `None`. Its message is unchanged.
+- **Changed: no method of a `str` subclass is called** by a read, a write or a check, and a name
+  given as an option is made the plain `str` it holds by `str.__str__` before it is judged. A type
+  is asked of `type()` and not of `isinstance`, so an object that is no `str` but whose
+  `__class__` says it is one is a `TypeError`, as it was in 1.1 by another path.
 - **Changed: the hub's suite is read at commit `2468269`**, in place of `9e02ea5`; only the hub's
   documents changed between them.
 

@@ -129,7 +129,7 @@ class Violation:
 
 def _violation(rule: object, index: object, code_point: object) -> Violation:
     """A violation made from its fields, which are judged as the library's own make them."""
-    if not isinstance(rule, str):
+    if not issubclass(type(rule), str):
         raise TypeError(f"the rule must be a str, not {type(rule).__name__}")
     name = plain(rule)
     known = [r for r in RULES if r == name]
@@ -196,7 +196,7 @@ class IncoherentProfileError(ValueError):
 
 
 def _base(name: object, option: str) -> Base:
-    if not isinstance(name, str):
+    if not issubclass(type(name), str):
         raise TypeError(f"{option} must be a str, not {type(name).__name__}")
     given = plain(name)
     for base in BASES:
@@ -206,7 +206,7 @@ def _base(name: object, option: str) -> Base:
 
 
 def _form(name: object) -> Normalization:
-    if not isinstance(name, str):
+    if not issubclass(type(name), str):
         raise TypeError(f"normalization must be a str, not {type(name).__name__}")
     given = plain(name)
     for form in NORMALIZATIONS:
@@ -217,7 +217,7 @@ def _form(name: object) -> Normalization:
 
 def _characters(text: object, option: str) -> str:
     """The characters of a text in the order of their code points, each once."""
-    if not isinstance(text, str):
+    if not issubclass(type(text), str):
         raise TypeError(f"{option} must be a str, not {type(text).__name__}")
     return "".join(sorted(set(plain(text))))
 

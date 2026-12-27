@@ -308,7 +308,10 @@ every other with the same error.
   its `__context__` and `__cause__` hold a rule, an index, a limit or a bound, a count of a
   length, and no character. An `IdentifierConstraintError` holds the `bound` and the `count`, the
   code points of the value held to it. So the value of a text is not in it; see below.
-- **A `str` subclass is read as the `str` it holds.** Its own methods are never called.
+- **A `str` subclass is read as the `str` it holds.** None of its methods is called by a read, a
+  write or a check, and its type is asked of `type`, not of `isinstance`. A name given as an option,
+  a form or a base among them, is made the plain `str` it holds before it is judged, so that no
+  `__eq__`, `__hash__` or `__str__` of a subclass is called.
 - **Two equal options are one format.** A format made of the same resolved options and the same
   refusals is equal to another and has the same `hash`, `repr` and pickle. A length at its default
   is a length not set, and so is the profile `IdentifierProfile()`.

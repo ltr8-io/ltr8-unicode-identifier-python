@@ -8,7 +8,7 @@ refusal, so that a quiet read and a check make no exception.
 
 import re
 import unicodedata
-from typing import Final, NamedTuple, TypeAlias
+from typing import Final, NamedTuple, TypeAlias, cast
 
 from ltr8.unicode_units import is_longer_than_code_points, is_shorter_than_code_points
 
@@ -118,10 +118,12 @@ def _whole(name: str, given: object) -> int | None:
 
 def span(text: object, pos: int, endpos: int) -> tuple[int, int]:
     """The range ``pos`` and ``endpos`` give, held to the text as ``re`` holds them."""
-    if not isinstance(text, str):
+    # Of its type, and not by ``isinstance``, which asks ``__class__`` of an object that is no
+    # ``str``: such an object may say it is one.
+    if not issubclass(type(text), str):
         raise TypeError(f"the text must be a str, not {type(text).__name__}")
     # By ``str``'s own method, which a subclass cannot override.
-    size = str.__len__(text)
+    size = str.__len__(cast(str, text))
     start = min(max(position(pos, "pos"), 0), size)
     return start, max(min(position(endpos, "endpos"), size), start)
 

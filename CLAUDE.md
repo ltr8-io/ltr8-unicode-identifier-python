@@ -172,9 +172,12 @@ Each is easy to break silently; the test that holds it is named.
 - **A lone surrogate is refused before the form is applied**, and before the value's length, since
   it has no value. `test_a_lone_surrogate_is_refused_before_the_form_is_applied`,
   `test_a_lone_surrogate_is_refused_before_the_length_of_the_value`.
-- **A subclass of `str` is read as the `str` it holds**, and so is an `int` option.
+- **A subclass of `str` is read as the `str` it holds**, and so is an `int` option. No method of a
+  subclass is called by a read, a write or a check; a type is asked of `type()`, not of
+  `isinstance`, which an object's `__class__` can answer; a named option is made a plain `str` by
+  `str.__str__` before it is judged, so no `__eq__`, `__hash__` or `__str__` of it is called.
   `test_a_str_subclass_is_taken_as_the_str_it_holds`,
-  `test_an_option_given_as_an_int_subclass_is_held_as_the_int`.
+  `test_an_option_given_as_an_int_subclass_is_held_as_the_int`, `tests/test_subclasses.py`.
 - **Equal options and the same refusals are one format**: one `hash`, `repr` and pickle, and a
   length at its default is a length not set.
   `test_a_format_is_one_by_its_options_and_pickles_and_copies_by_them`,

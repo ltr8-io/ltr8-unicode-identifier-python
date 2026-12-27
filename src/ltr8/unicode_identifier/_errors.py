@@ -44,7 +44,7 @@ def message_of(rule: Rule, index: int | None) -> str:
 
 
 def check_rule(given: object, allowed: tuple[Rule, ...]) -> Rule:
-    if not isinstance(given, str):
+    if not issubclass(type(given), str):
         raise TypeError(f"the rule must be a str, not {type(given).__name__}")
     name = plain(given)
     for rule in allowed:
@@ -130,7 +130,7 @@ class IdentifierConstraintError(IdentifierParserError):
     count: int | None
 
     def __init__(self, constraint: Constraint, bound: int, count: int | None = None) -> None:
-        if not isinstance(constraint, str):
+        if not issubclass(type(constraint), str):
             raise TypeError(f"the constraint must be a str, not {type(constraint).__name__}")
         name = plain(constraint)
         known = [c for c in _CONSTRAINTS if c == name]
@@ -190,7 +190,7 @@ class IdentifierLimitError(IdentifierParserError):
     index: int
 
     def __init__(self, limit: Limit, bound: int, index: int) -> None:
-        if not isinstance(limit, str):
+        if not issubclass(type(limit), str):
             raise TypeError(f"the limit must be a str, not {type(limit).__name__}")
         name = plain(limit)
         known = [candidate for candidate in _LIMITS if candidate == name]
