@@ -177,13 +177,24 @@ _AFTER = f"-$\U0001f600{LONE}"
 Read = Callable[..., Any]
 
 
+def _broken(error: IdentifierConstraintError) -> tuple[object, ...]:
+    """A length refusal, whose count is of the value held to the bound and on the side of it
+    that the constraint names: the suite states no count yet, so the runner asks that much."""
+    count = error.count
+    if type(count) is not int:
+        return ("raised", f"a length refusal of no count: {count!r}")
+    if not (count < error.bound if error.constraint == "MIN_LENGTH" else count > error.bound):
+        return ("raised", f"a count of {count}, on the wrong side of {error.bound}")
+    return ("broken", error.constraint)
+
+
 def _answer(call: Callable[[], Any], expected: tuple[Any, ...] | None = None) -> tuple[object, ...]:
     try:
         answer = call()
     except IdentifierSyntaxError as error:
         return ("refused", error.rule, error.index)
     except IdentifierConstraintError as error:
-        return ("broken", error.constraint)
+        return _broken(error)
     except IdentifierLimitError as error:
         return ("limit", error.limit, error.bound, error.index)
     except Exception as error:  # whatever else is raised fails the case, and not the run
@@ -195,7 +206,7 @@ def _answer(call: Callable[[], Any], expected: tuple[Any, ...] | None = None) ->
     if isinstance(answer, IdentifierSyntaxError):
         return ("refused", answer.rule, answer.index)
     if isinstance(answer, IdentifierConstraintError):
-        return ("broken", answer.constraint)
+        return _broken(answer)
     if isinstance(answer, IdentifierLimitError):
         return ("limit", answer.limit, answer.bound, answer.index)
     if type(answer) is not str:

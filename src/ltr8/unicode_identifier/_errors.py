@@ -120,12 +120,16 @@ class IdentifierConstraintError(IdentifierParserError):
             also the default maximum, where none is set.
         bound: The figure the value's length was held to: the value of that option, which is the
             default where none was set. It is the bound and nothing of the text.
+        count: The code points of the value that was held to the bound: of the value the form
+            made of the range read, or of the text to write. ``None`` where the error was made
+            with none. It is a count and nothing of the text.
     """
 
     constraint: Constraint
     bound: int
+    count: int | None
 
-    def __init__(self, constraint: Constraint, bound: int) -> None:
+    def __init__(self, constraint: Constraint, bound: int, count: int | None = None) -> None:
         if not isinstance(constraint, str):
             raise TypeError(f"the constraint must be a str, not {type(constraint).__name__}")
         name = plain(constraint)
@@ -135,9 +139,13 @@ class IdentifierConstraintError(IdentifierParserError):
         held = position(bound, "bound")
         if held < 0:
             raise ValueError("the bound is below 0")
-        super().__init__(known[0], held)
+        counted = None if count is None else position(count, "count")
+        if counted is not None and counted < 0:
+            raise ValueError("the count is below 0")
+        super().__init__(known[0], held, counted)
         self.constraint = known[0]
         self.bound = held
+        self.count = counted
 
     def __reduce__(self) -> tuple[Any, ...]:
         return type(self), self.args

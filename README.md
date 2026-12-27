@@ -83,7 +83,7 @@ fmt = IdentifierFormat(profile=IdentifierProfile(medial="-"))
 fmt.read("--ab-c--", 2, 6)  # 'ab-c'
 refusal(fmt, "ab-")  # IdentifierSyntaxError('MEDIAL_AT_END', 2)
 short = IdentifierFormat(max_length=4)
-refusal(short, "abcde")  # IdentifierConstraintError('MAX_LENGTH', 4)
+refusal(short, "abcde")  # IdentifierConstraintError('MAX_LENGTH', 4, 5)
 one = IdentifierFormat(max_length=1)
 one.read("e\u0301")  # '\xe9'
 IdentifierFormat(min_length=3).is_valid("ab")  # False
@@ -286,8 +286,9 @@ every other with the same error.
   A caller who wants the value asks `normalize(profile.normalization, text)`, and the index into
   it of `profile.violation(value)`.
 - **A refusal holds nothing of the text.** Its message, its `args`, its attributes, its pickle, and
-  its `__context__` and `__cause__` hold a rule, an index, a limit or a bound, and no
-  character. So the value of a text is not in it; see below.
+  its `__context__` and `__cause__` hold a rule, an index, a limit or a bound, a count of a
+  length, and no character. An `IdentifierConstraintError` holds the `bound` and the `count`, the
+  code points of the value held to it. So the value of a text is not in it; see below.
 - **A `str` subclass is read as the `str` it holds.** Its own methods are never called.
 - **Two equal options are one format.** A format made of the same resolved options and the same
   refusals is equal to another and has the same `hash`, `repr` and pickle. A length at its default

@@ -119,10 +119,10 @@ def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
         assert fmt.read(character * limit) == character * limit
         over = refusal_of(fmt, character * (limit + 1))
         assert isinstance(over, IdentifierConstraintError)
-        assert (over.constraint, over.bound) == ("MAX_LENGTH", limit)
+        assert (over.constraint, over.bound, over.count) == ("MAX_LENGTH", limit, limit + 1)
         under = refusal_of(least, character * (limit - 1))
         assert isinstance(under, IdentifierConstraintError)
-        assert (under.constraint, under.bound) == ("MIN_LENGTH", limit)
+        assert (under.constraint, under.bound, under.count) == ("MIN_LENGTH", limit, limit - 1)
         assert refusal_of(least, character * limit) is None
         assert isinstance(refusal_of(least, character * (limit + 1)), IdentifierConstraintError)
     # A lone surrogate is one, and has no value, so it is refused for itself and never for a length:
@@ -134,15 +134,17 @@ def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
             assert (refused.rule, refused.index) == ("NOT_IDENTIFIER_CHARACTER", 1)
     short = refusal_of(IdentifierFormat(profile=IdentifierProfile(), min_length=3), "ab")
     assert isinstance(short, IdentifierConstraintError)
-    assert (short.constraint, short.bound) == ("MIN_LENGTH", 3)
+    assert (short.constraint, short.bound, short.count) == ("MIN_LENGTH", 3, 2)
 
 
 def test_a_part_of_a_larger_text_is_held_to_its_own_length_in_code_points() -> None:
     fmt = IdentifierFormat(profile=IdentifierProfile(), max_length=3)
     text = "\U00020000" * 3 + "\u00e9\u00e9\u00e9\u00e9" + "\U00020000" * 3
     assert fmt.read(text, 3, 6) == "\u00e9\u00e9\u00e9"
-    assert isinstance(refusal_of(fmt, text, 3, 7), IdentifierConstraintError)
-    assert isinstance(refusal_of(fmt, text, 2, 6), IdentifierConstraintError)
+    for pos, endpos in ((3, 7), (2, 6)):
+        refused = refusal_of(fmt, text, pos, endpos)
+        assert isinstance(refused, IdentifierConstraintError)
+        assert (refused.bound, refused.count) == (3, 4)
 
 
 def test_a_length_is_judged_on_the_value_before_the_profile_and_a_minimum_first() -> None:
@@ -165,7 +167,7 @@ def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> Non
     two = IdentifierFormat(profile=IdentifierProfile(), min_length=2)
     refusal = refusal_of(two, "e\u0301")
     assert isinstance(refusal, IdentifierConstraintError)
-    assert (refusal.constraint, refusal.bound) == ("MIN_LENGTH", 2)
+    assert (refusal.constraint, refusal.bound, refusal.count) == ("MIN_LENGTH", 2, 1)
     assert refusal_of(two, "\u00e9\u00e9") is None
     # The other way: one code point that NFD makes two.
     nfd = IdentifierProfile(normalization="NFD")
@@ -173,12 +175,14 @@ def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> Non
     assert IdentifierFormat(profile=nfd, min_length=2).is_valid("\u00e9")
     over = refusal_of(IdentifierFormat(profile=nfd, max_length=1), "\u00e9")
     assert isinstance(over, IdentifierConstraintError) and over.constraint == "MAX_LENGTH"
+    assert (over.bound, over.count) == (1, 2)
     # A text of 128 soft hyphens has no value under NFKC_CASEFOLD: a least of 1 refuses it, and
     # with none it is empty.
     folding = IdentifierProfile(normalization="NFKC_CASEFOLD")
     hyphens = "\u00ad" * 128
     short = refusal_of(IdentifierFormat(profile=folding, min_length=1), hyphens)
     assert isinstance(short, IdentifierConstraintError) and short.constraint == "MIN_LENGTH"
+    assert (short.bound, short.count) == (1, 0)
     empty = refusal_of(IdentifierFormat(profile=folding), hyphens)
     assert isinstance(empty, IdentifierSyntaxError) and empty.rule == "EMPTY"
     # Soft hyphens past the greatest are no length of a value that holds none of them.
@@ -188,7 +192,15 @@ def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> Non
     stretched = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC"), max_length=17)
     refusal = refusal_of(stretched, "\ufdfa")
     assert isinstance(refusal, IdentifierConstraintError) and refusal.constraint == "MAX_LENGTH"
+    assert (refusal.bound, refusal.count) == (17, 18)
     assert len(normalize("NFKC", "\ufdfa")) == 18
+    # A write counts as its read does: the value the form makes, the figure held to the bound.
+    with pytest.raises(IdentifierConstraintError) as caught:
+        stretched.write_str("\ufdfa")
+    assert (caught.value.bound, caught.value.count) == (17, 18)
+    with pytest.raises(IdentifierConstraintError) as caught:
+        IdentifierFormat(max_length=3).write_str("\U00020000" * 4)
+    assert (caught.value.constraint, caught.value.bound, caught.value.count) == ("MAX_LENGTH", 3, 4)
     # At the 18 it makes, the length is no fault, and the profile refuses the spaces in it.
     fits = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC"), max_length=18)
     refused = refusal_of(fits, "\ufdfa")

@@ -36,6 +36,11 @@ in every port; its patch is this port's own.
     format's equality.
   - The quiet reads, `is_valid` and `is_writable_str` raise no exception in the library's frames
     and call no refusal.
+- **Added: `IdentifierConstraintError.count`**, the code points of the value held to the bound: of
+  the value the form made of the range read, or of the text to write. It is the third argument,
+  `IdentifierConstraintError(constraint, bound, count=None)`, and the third of `args`, which now
+  holds three where it held two; a caller that makes one with two arguments has a `count` of
+  `None`. Its message is unchanged.
 - **Changed: the hub's suite is read at commit `2468269`**, in place of `9e02ea5`; only the hub's
   documents changed between them.
 

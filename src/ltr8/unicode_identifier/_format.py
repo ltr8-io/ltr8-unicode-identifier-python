@@ -417,7 +417,7 @@ class _LibraryReadRefusal:
         bound: int,
         /,
     ) -> Exception:
-        return IdentifierConstraintError(constraint, bound)
+        return IdentifierConstraintError(constraint, bound, count)
 
     def limit(
         self,
@@ -459,7 +459,7 @@ class _LibraryWriteRefusal:
     def length(
         self, fmt: IdentifierFormat, constraint: Constraint, count: int, bound: int, /
     ) -> Exception:
-        return IdentifierConstraintError(constraint, bound)
+        return IdentifierConstraintError(constraint, bound, count)
 
     def limit(
         self, text: str, fmt: IdentifierFormat, limit: Limit, bound: int, index: int, /

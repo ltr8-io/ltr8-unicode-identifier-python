@@ -72,10 +72,17 @@ def test_a_syntax_error_has_a_rule_and_an_index() -> None:
     assert str(IdentifierSyntaxError("EMPTY", 0)).startswith("the value has no character")
 
 
-def test_a_constraint_error_has_a_constraint_and_a_bound() -> None:
-    error = IdentifierConstraintError("MAX_LENGTH", 256)
-    assert (error.constraint, error.bound) == ("MAX_LENGTH", 256)
-    assert error.args == ("MAX_LENGTH", 256)
+def test_a_constraint_error_has_a_constraint_a_bound_and_a_count() -> None:
+    error = IdentifierConstraintError("MAX_LENGTH", 256, 300)
+    assert (error.constraint, error.bound, error.count) == ("MAX_LENGTH", 256, 300)
+    assert error.args == ("MAX_LENGTH", 256, 300)
+    assert "300" not in str(error)
+    bare = IdentifierConstraintError("MIN_LENGTH", 2)
+    assert (bare.bound, bare.count, bare.args) == (2, None, ("MIN_LENGTH", 2, None))
+    with pytest.raises(ValueError, match="count is below 0"):
+        IdentifierConstraintError("MIN_LENGTH", 2, -1)
+    with pytest.raises(TypeError, match="count must be an int"):
+        IdentifierConstraintError("MIN_LENGTH", 2, True)
     assert "256" in str(error) and "code points" in str(error)
     assert "octets" not in str(error) and "UTF-8" not in str(error)
     assert isinstance(error, IdentifierParserError)
@@ -113,6 +120,7 @@ def test_a_limit_error_has_a_limit_a_bound_and_an_index() -> None:
         IdentifierSyntaxError("EMPTY", 0),
         IdentifierSyntaxError("MEDIAL_AT_END", 7),
         IdentifierConstraintError("MIN_LENGTH", 3),
+        IdentifierConstraintError("MAX_LENGTH", 3, 4),
         IdentifierLimitError("INPUT_LENGTH", 8192, 8192),
         IdentifierLimitError("INPUT_LENGTH", 8192, 10_000),
         IdentifierLimitError("MARKS_IN_A_ROW", 30, 1),
