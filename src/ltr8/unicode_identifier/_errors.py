@@ -1,9 +1,9 @@
 """
-The refusals of a parser. A refusal holds nothing of the text: its message, its ``args`` and its
-pickle are made of the rule, an index and the bound, and a constructor judges each, so a pickle that
-was tampered with is refused as a call of the constructor would be. A refusal is of one of three
-kinds, none a kind of another: syntax, a constraint that an option moves, and a limit that none
-does.
+The refusals of a format, of a read and of a write. A refusal holds nothing of the text: its
+message, its ``args`` and its pickle are made of the rule, an index and the bound, and a constructor
+judges each, so a pickle that was tampered with is refused as a call of the constructor would be. A
+refusal is of one of three kinds, none a kind of another: syntax, a constraint that an option
+moves, and a limit that none does.
 """
 
 from typing import Any, get_args
@@ -11,8 +11,8 @@ from typing import Any, get_args
 from ._text import plain, position
 from ._types import Constraint, Limit, Rule
 
-# The rules that a parser gives. NOT_NORMALIZED cannot arise: the value of a text is in the form.
-_PARSER_RULES: tuple[Rule, ...] = (
+# The rules that a format gives. NOT_NORMALIZED cannot arise: the value of a text is in the form.
+_FORMAT_RULES: tuple[Rule, ...] = (
     "EMPTY",
     "NOT_START_CHARACTER",
     "JOINER_OUT_OF_CONTEXT",
@@ -55,15 +55,16 @@ def check_rule(given: object, allowed: tuple[Rule, ...]) -> Rule:
 
 class IdentifierParserError(ValueError):
     """
-    Raised by every read of a parser that refuses a text. It is an ``IdentifierSyntaxError``, an
-    ``IdentifierConstraintError`` or an ``IdentifierLimitError``, none a kind of another. A later
-    version may add a kind, so a caller keeps a default arm.
+    Raised by every read and write of a format that refuses a text, by the library's own refusals;
+    the name is kept from 1.1. It is an ``IdentifierSyntaxError``, an ``IdentifierConstraintError``
+    or an ``IdentifierLimitError``, none a kind of another. A later version may add a kind, so a
+    caller keeps a default arm.
     """
 
 
 class IdentifierSyntaxError(IdentifierParserError):
     """
-    Raised when a text is no identifier of the parser's profile.
+    Raised when a text is no identifier of the format's profile.
 
     A refusal holds nothing of the text: ``str(error)`` is for reading and may be logged whatever
     the text, since it holds an index and words of the library's and no character; no attribute
@@ -88,7 +89,7 @@ class IdentifierSyntaxError(IdentifierParserError):
     index: int
 
     def __init__(self, rule: Rule, index: int) -> None:
-        checked = check_rule(rule, _PARSER_RULES)
+        checked = check_rule(rule, _FORMAT_RULES)
         at = position(index, "index")
         if at < 0:
             raise ValueError("the index is below 0")
@@ -109,8 +110,8 @@ class IdentifierSyntaxError(IdentifierParserError):
 
 class IdentifierConstraintError(IdentifierParserError):
     """
-    Raised when the value that a parser's form makes of a text is shorter than the ``min_length`` of
-    the parser or longer than its ``max_length``, in code points. It says that the parser declines
+    Raised when the value that a format's form makes of a text is shorter than the ``min_length`` of
+    the format or longer than its ``max_length``, in code points. It says that the format declines
     the length, and nothing of what the text holds. It holds nothing of the text, as an
     ``IdentifierSyntaxError`` does not.
 

@@ -3,12 +3,12 @@
 Searches for the dearest text of each entry point, and states what it costs.
 
 For each entry point it tries a list of shapes of text, each made as long as a budget of UTF-8
-bytes allows: the default length of a parser, 256, and its upper bound, 2048. The entry points of
-a parser are given that many code points, which are up to four times the bytes, and then 8192
-code points, the input ceiling: a parser reads a text of that many whatever its value's length is,
+bytes allows: the default length of a format, 256, and its upper bound, 2048. The entry points of
+a format are given that many code points, which are up to four times the bytes, and then 8192
+code points, the input ceiling: a format reads a text of that many whatever its value's length is,
 since the length it limits is the value's. It measures the peak memory
 that the call allocates, and times it, and prints the dearest of each entry point with its
-time as a multiple of what the default parser takes to read a text of ``a`` of the same length, and
+time as a multiple of what the default format takes to read a text of ``a`` of the same length, and
 its peak memory as a multiple of the text's own bytes. It asserts that what it prints is the
 dearest it tried, and that the ceilings of CEILINGS, which the README states, hold. It exits 1 where
 one does not.
@@ -24,7 +24,7 @@ on a clock. A call that is quadratic in a text shows in the growth of the time o
 256 bytes to 2048, a shape with itself, which is 8 for a call that is linear and is asserted to be
 no more than 8 times the slack. A host whose own ``unicodedata.normalize`` is quadratic for a run
 of marks is found by timing that call alone, and the calls that normalize and have no limit on
-marks are then allowed 128. A parser is not one: it refuses more than 30 marks in a row before any
+marks are then allowed 128. A format is not one: it refuses more than 30 marks in a row before any
 form, and is held to linear on every host.
 The shapes were chosen where a form expands (U+FDFA is eighteen characters in NFKC), where it
 sorts (a run of marks), where a mark composes backward (Hangul V and T, U+0B3E, U+0F81), and where
@@ -41,8 +41,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from ltr8.unicode_identifier import (
+    IdentifierFormat,
     IdentifierLimitError,
-    IdentifierParser,
+    IdentifierParserError,
     IdentifierProfile,
     Unicode,
     joiner_permitted,
@@ -50,10 +51,10 @@ from ltr8.unicode_identifier import (
 )
 
 BUDGETS = (256, 2048)
-# The input ceiling, in code points: a parser is given as many, and no other entry point is.
+# The input ceiling, in code points: a format is given as many, and no other entry point is.
 CEILING = 8192
 # What the README states: the dearest text of an entry point costs at most this many times in time
-# what the default parser takes to read a text of `a` of the same length, and at most this many
+# what the default format takes to read a text of `a` of the same length, and at most this many
 # times the text's bytes in peak memory.
 CEILINGS: dict[str, tuple[float, float]] = {
     "normalize NFC": (4.0, 10.0),
@@ -61,10 +62,10 @@ CEILINGS: dict[str, tuple[float, float]] = {
     "normalize NFKC": (4.0, 40.0),
     "normalize NFKD": (4.0, 40.0),
     "normalize NFKC_CASEFOLD": (4.0, 20.0),
-    "parse, default": (12.0, 10.0),
-    "parse, NFKC_CASEFOLD": (12.0, 20.0),
-    "parse, NFKC": (12.0, 40.0),
-    "parse, ID and NFD": (16.0, 12.0),
+    "is_valid, default": (12.0, 10.0),
+    "is_valid, NFKC_CASEFOLD": (12.0, 20.0),
+    "is_valid, NFKC": (12.0, 40.0),
+    "is_valid, ID and NFD": (16.0, 12.0),
     "violation": (10.0, 10.0),
     "identifier_end": (6.0, 2.0),
     "skeleton": (24.0, 28.0),
@@ -76,7 +77,7 @@ CEILINGS: dict[str, tuple[float, float]] = {
 # A call is linear where it grows 8 times for a text 8 times as long. Where the host's own
 # ``unicodedata.normalize`` puts a run of marks in order in quadratic time, which 64 times is, the
 # calls that normalize and have no limit on marks are allowed twice that: CPython 3.12.0, 3.13.0
-# and 3.14.0 are such hosts. A parser is none of them: it refuses more than 30 marks in a row before
+# and 3.14.0 are such hosts. A format is none of them: it refuses more than 30 marks in a row before
 # any form, so it is held to linear on every host.
 NORMALIZING = (
     "normalize NFC",
@@ -143,13 +144,15 @@ def _shapes(points: bool = False) -> dict[str, Callable[[int], str]]:
 
 
 def _entry_points() -> dict[str, Callable[[str], object]]:
-    default = IdentifierParser(IdentifierProfile(), max_length=2048)
-    folding = IdentifierParser(
-        IdentifierProfile(normalization="NFKC_CASEFOLD", continue_base="ID"), max_length=2048
+    default = IdentifierFormat(profile=IdentifierProfile(), max_length=2048)
+    folding = IdentifierFormat(
+        profile=IdentifierProfile(normalization="NFKC_CASEFOLD", continue_base="ID"),
+        max_length=2048,
     )
-    compat = IdentifierParser(IdentifierProfile(normalization="NFKC"), max_length=2048)
-    long_nfd = IdentifierParser(
-        IdentifierProfile(start_base="ID", continue_base="ID", normalization="NFD"), max_length=2048
+    compat = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC"), max_length=2048)
+    long_nfd = IdentifierFormat(
+        profile=IdentifierProfile(start_base="ID", continue_base="ID", normalization="NFD"),
+        max_length=2048,
     )
     profile = IdentifierProfile(continue_base="ID", medial="-")
     latest = Unicode.runtime()
@@ -164,10 +167,10 @@ def _entry_points() -> dict[str, Callable[[str], object]]:
         "normalize NFKC": lambda t: normalize("NFKC", t),
         "normalize NFKD": lambda t: normalize("NFKD", t),
         "normalize NFKC_CASEFOLD": lambda t: normalize("NFKC_CASEFOLD", t),
-        "parse, default": default.refusal,
-        "parse, NFKC_CASEFOLD": folding.refusal,
-        "parse, NFKC": compat.refusal,
-        "parse, ID and NFD": long_nfd.refusal,
+        "is_valid, default": default.is_valid,
+        "is_valid, NFKC_CASEFOLD": folding.is_valid,
+        "is_valid, NFKC": compat.is_valid,
+        "is_valid, ID and NFD": long_nfd.is_valid,
         "violation": profile.violation,
         "identifier_end": lambda t: profile.identifier_end(t, 0),
         "skeleton": lambda t: (latest.skeleton(t), old.skeleton(t)),
@@ -231,7 +234,7 @@ def _descending_marks(classes: int) -> str:
 
 
 def ceiling(argv: list[str]) -> int:
-    """Times a parser of each form on the worst text of the input ceiling, the best of many runs."""
+    """Times a format of each form on the worst text of the input ceiling, the best of many runs."""
     repeats = 3 if "--quick" in argv else 50
     texts = {
         "U+1F82, then 30 of U+0344, repeated": ("\u1f82" + "\u0344" * 30) * (CEILING // 31 + 1),
@@ -243,19 +246,25 @@ def ceiling(argv: list[str]) -> int:
     texts = {name: text[:CEILING] for name, text in texts.items()}
     assert all(len(text) == CEILING for text in texts.values())
     print(f"Python {sys.version.split()[0]}, Unicode {unicodedata.unidata_version}")
-    print(f"a parser, in ms, best of {repeats}, of a text of {CEILING} code points\n")
+    print(f"a format, in ms, best of {repeats}, of a text of {CEILING} code points\n")
     print(f"{'text':42}" + "".join(f"{form:>16}" for form in _FORMS))
     for name, text in texts.items():
         cells = []
         for form in _FORMS:
-            parser = IdentifierParser(
-                IdentifierProfile(normalization=form),  # type: ignore[arg-type]
+            fmt = IdentifierFormat(
+                profile=IdentifierProfile(normalization=form),  # type: ignore[arg-type]
                 max_length=2048,
             )
-            refusal = parser.refusal(text)
-            assert refusal is not None  # no text is over the ceiling, and none reads
-            assert isinstance(refusal, IdentifierLimitError) == name.startswith("a, then marks")
-            cells.append(_time(parser.refusal, text, repeats) / 1e6)
+            try:
+                fmt.read_identifier(text)
+            except IdentifierLimitError:
+                limited = True
+            except IdentifierParserError:
+                limited = False
+            else:
+                raise AssertionError("no text is over the ceiling, and none reads")
+            assert limited == name.startswith("a, then marks")
+            cells.append(_time(fmt.is_valid, text, repeats) / 1e6)
         print(f"{name:42}" + "".join(f"{cell:16.2f}" for cell in cells))
     return 0
 
@@ -276,10 +285,10 @@ def main(argv: list[str]) -> int:
         print("the host's unicodedata.normalize is quadratic for a run of marks")
     for budget in (*BUDGETS, CEILING):
         if budget == CEILING:
-            print(f"\ntexts of a parser of {budget} code points, the input ceiling, parsers alone")
+            print(f"\ntexts of a format of {budget} code points, the input ceiling, formats alone")
         else:
             print(
-                f"\ntexts of at most {budget} bytes of UTF-8, and of a parser {budget} code points"
+                f"\ntexts of at most {budget} bytes of UTF-8, and of a format {budget} code points"
             )
         print(f"{len(shapes)} shapes\n")
         if memory_only:
@@ -289,7 +298,7 @@ def main(argv: list[str]) -> int:
                 f"{'entry point':26} {'dearest text':32} {'time':>9} {'x read':>7}"
                 f" {'memory':>9} {'x text':>7}"
             )
-        reading = _entry_points()["parse, default"]
+        reading = _entry_points()["is_valid, default"]
         base_text = shapes["a"](budget)
         base = 1.0 if memory_only else max(_time(reading, base_text, repeats), 1.0)
         if budget == CEILING:
@@ -298,15 +307,15 @@ def main(argv: list[str]) -> int:
             base = bases[BUDGETS[1]] * (CEILING / BUDGETS[1])
         bases[budget] = base
         for name, call in _entry_points().items():
-            if budget == CEILING and not name.startswith("parse"):
-                continue  # the ceiling is a parser's: no other entry point has one
+            if budget == CEILING and not name.startswith("is_valid"):
+                continue  # the ceiling is a format's: no other entry point has one
             tried: list[tuple[float, float, str, float, int]] = []
-            # A parser reads what its limit admits, in code points, and the rest of the entry points
+            # A format reads what its limit admits, in code points, and the rest of the entry points
             # are given as many bytes.
-            for shape, make in (parsed if name.startswith("parse") else shapes).items():
+            for shape, make in (parsed if name.startswith("is_valid") else shapes).items():
                 text = make(budget)
                 size = len(text.encode("utf-8", "surrogatepass"))
-                if name.startswith("parse"):
+                if name.startswith("is_valid"):
                     text = text[:budget]  # a text over the budget is refused for its length
                 else:
                     while size > budget:  # a text over the budget is refused before any work
@@ -354,8 +363,8 @@ def main(argv: list[str]) -> int:
             allowed = 128.0 if sorts_badly and name in NORMALIZING else 8 * SLACK
             if growth > allowed:
                 failures.append(f"{name}, {worst}, grows {growth:.1f}x from 256 to 2048")
-        print(f"\ngrowth from 2048 to {CEILING} of a parser's dearest shape, 4 where linear\n")
-        for name in (name for name in CEILINGS if name.startswith("parse")):
+        print(f"\ngrowth from 2048 to {CEILING} of a format's dearest shape, 4 where linear\n")
+        for name in (name for name in CEILINGS if name.startswith("is_valid")):
             worst = max(
                 shapes,
                 key=lambda shape, name=name: (

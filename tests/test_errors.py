@@ -11,22 +11,23 @@ import pytest
 
 from ltr8.unicode_identifier import (
     IdentifierConstraintError,
+    IdentifierFormat,
     IdentifierLimitError,
-    IdentifierParser,
     IdentifierParserError,
     IdentifierProfile,
     IdentifierSyntaxError,
     Normalization,
 )
+from tests import refusal_of
 from tests.test_profile import _Forged
 
 SECRET = "\u00e9secret\u00e9-\u0301"
-PARSER = IdentifierParser(IdentifierProfile(normalization="NFD"))
+NFD_FORMAT = IdentifierFormat(profile=IdentifierProfile(normalization="NFD"))
 
 
 def _refusal(text: str) -> IdentifierParserError:
     try:
-        PARSER.parse(text)
+        NFD_FORMAT.read_identifier(text)
     except IdentifierParserError as error:
         return error
     raise AssertionError("no refusal")
@@ -167,7 +168,7 @@ def test_an_error_takes_no_state_after_it_is_made() -> None:
 
 def test_an_index_is_an_int_for_every_rule() -> None:
     for text in ("", "1", "a b", "a" * 400, "\ud800"):
-        error = PARSER.refusal(text)
+        error = refusal_of(NFD_FORMAT, text)
         if isinstance(error, IdentifierSyntaxError):
             assert type(error.index) is int and error.index >= 0
 
@@ -222,10 +223,10 @@ def _holds_a_piece(item: object) -> bool:
 @pytest.mark.parametrize("text", _TEXTS)
 def test_every_refusal_of_every_form_holds_nothing_of_the_text(form: str, text: str) -> None:
     profile = IdentifierProfile(normalization=form)  # type: ignore[arg-type]
-    parser = IdentifierParser(profile)
+    fmt = IdentifierFormat(profile=profile)
     with pytest.raises(IdentifierSyntaxError) as raised:
-        parser.parse(text)
-    refusal = parser.refusal(text)
+        fmt.read_identifier(text)
+    refusal = refusal_of(fmt, text)
     assert isinstance(refusal, IdentifierSyntaxError)
     assert (refusal.rule, refusal.index) == (raised.value.rule, raised.value.index)
     for error in (raised.value, refusal):
@@ -249,8 +250,8 @@ def test_every_refusal_of_every_form_holds_nothing_of_the_text(form: str, text: 
 
 @pytest.mark.parametrize("text", _TEXTS)
 def test_a_refusal_of_a_length_holds_nothing_of_the_text(text: str) -> None:
-    parser = IdentifierParser(IdentifierProfile(), min_length=len(text) + 1)
-    refusal = parser.refusal(text)
+    fmt = IdentifierFormat(profile=IdentifierProfile(), min_length=len(text) + 1)
+    refusal = refusal_of(fmt, text)
     assert isinstance(refusal, IdentifierConstraintError)
     assert refusal.constraint == "MIN_LENGTH"
     for reached in _texts_reached(refusal):
@@ -260,7 +261,7 @@ def test_a_refusal_of_a_length_holds_nothing_of_the_text(text: str) -> None:
 
 @pytest.mark.parametrize("mark", ["\u0301", "\u0f81", "\U0001d167", "\uff9e"])
 def test_a_refusal_of_marks_in_a_row_holds_nothing_of_the_text(mark: str) -> None:
-    refusal = PARSER.refusal("a" + mark * 31)
+    refusal = refusal_of(NFD_FORMAT, "a" + mark * 31)
     assert isinstance(refusal, IdentifierLimitError)
     assert (refusal.limit, refusal.bound, refusal.index) == ("MARKS_IN_A_ROW", 30, 1)
     assert refusal.__context__ is None and refusal.__cause__ is None
@@ -276,7 +277,7 @@ def test_a_refusal_of_marks_in_a_row_holds_nothing_of_the_text(mark: str) -> Non
 
 @pytest.mark.parametrize("character", ["\u00e9", "\u5bc6", "\U0001f9e8", "\ud835"])
 def test_a_refusal_of_the_input_ceiling_holds_nothing_of_the_text(character: str) -> None:
-    refusal = PARSER.refusal(character * 8193)
+    refusal = refusal_of(NFD_FORMAT, character * 8193)
     assert isinstance(refusal, IdentifierLimitError)
     assert (refusal.limit, refusal.bound, refusal.index) == ("INPUT_LENGTH", 8192, 8192)
     assert refusal.__context__ is None and refusal.__cause__ is None
@@ -318,9 +319,9 @@ def test_a_refusal_holds_no_character_of_the_text_written_or_named(form: str) ->
     # beside it, and a text that is refused for its length: each is refused by a different path.
     characters = ["\u00e9", "\u5bc6", "\U0001f9e8", "\u2603", "\ud835", "\u0301"]
     profile = IdentifierProfile(normalization=form)  # type: ignore[arg-type]
-    parser = IdentifierParser(profile)
-    short = IdentifierParser(profile, max_length=5)
-    long = IdentifierParser(profile, min_length=60)
+    fmt = IdentifierFormat(profile=profile)
+    short = IdentifierFormat(profile=profile, max_length=5)
+    long = IdentifierFormat(profile=profile, min_length=60)
     refused = 0
     for character in characters:
         texts = [
@@ -331,8 +332,8 @@ def test_a_refusal_holds_no_character_of_the_text_written_or_named(form: str) ->
             f"a-{character}",
         ]
         for text in texts:
-            for each in (parser, short, long):
-                error = each.refusal(text)
+            for each in (fmt, short, long):
+                error = refusal_of(each, text)
                 if error is None:
                     continue
                 refused += 1

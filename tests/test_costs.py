@@ -7,7 +7,7 @@ import sys
 import tracemalloc
 from pathlib import Path
 
-from ltr8.unicode_identifier import IdentifierParser, IdentifierProfile, Unicode
+from ltr8.unicode_identifier import IdentifierFormat, IdentifierProfile, Unicode
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "ltr8" / "unicode_identifier"
@@ -42,11 +42,11 @@ def test_the_dearest_text_of_each_entry_point_holds_what_the_readme_states() -> 
 
 
 def test_a_kept_value_holds_no_more_than_its_size() -> None:
-    parser = IdentifierParser(IdentifierProfile(), max_length=2048)
+    fmt = IdentifierFormat(profile=IdentifierProfile(), max_length=2048)
     large = "-" * 100_000 + "abcdefgh" * 100 + "-" * 100_000
 
     def read() -> str:
-        return parser.parse(large, 100_000, 100_800)
+        return fmt.read_identifier(large, 100_000, 100_800)
 
     held = _retained(read)
     # The value is a str of 800 characters: 49 bytes of header and one byte for each.
@@ -56,10 +56,12 @@ def test_a_kept_value_holds_no_more_than_its_size() -> None:
 
 
 def test_a_value_that_a_form_made_holds_no_more_than_its_size() -> None:
-    parser = IdentifierParser(IdentifierProfile(normalization="NFKC_CASEFOLD"), max_length=2048)
+    fmt = IdentifierFormat(
+        profile=IdentifierProfile(normalization="NFKC_CASEFOLD"), max_length=2048
+    )
     text = "ABCD" * 500
-    parser.parse("A")  # the table of the form is made once, when it is first asked
-    held = _retained(lambda: parser.parse(text))
+    fmt.read_identifier("A")  # the table of the form is made once, when it is first asked
+    held = _retained(lambda: fmt.read_identifier(text))
     assert held <= len(text) + 64
 
 
@@ -100,8 +102,8 @@ def test_the_library_imports_nothing_but_the_standard_library_and_ltr8_unicode_u
             found = re.match(r"\s*(?:from|import)\s+([A-Za-z_][\w]*)", line)
             if found and not line.lstrip().startswith("from ."):
                 if found.group(1) == "ltr8":
-                    # The one dependency, of the ltr8 family, which only the parser imports.
+                    # The one dependency, of the ltr8 family, which only the read imports.
                     assert line.startswith("from ltr8.unicode_units import "), line
-                    assert path.name == "_parser.py", path.name
+                    assert path.name == "_read.py", path.name
                 else:
                     assert found.group(1) in standard, line

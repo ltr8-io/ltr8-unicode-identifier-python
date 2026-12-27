@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from ltr8.unicode_identifier import (
-    IdentifierParser,
+    IdentifierFormat,
     IdentifierProfile,
     IncoherentProfileError,
     Violation,
@@ -134,7 +134,7 @@ def test_the_same_options_are_one_profile() -> None:
     assert {a, b} == {a}
     # The characters of an option are a set: the order of them says nothing.
     assert IdentifierProfile(start_add="$_") == IdentifierProfile(start_add="_$")
-    assert IdentifierParser(a) == IdentifierParser(b, max_length=256)
+    assert IdentifierFormat(profile=a) == IdentifierFormat(profile=b, max_length=256)
 
 
 def test_a_profile_pickles_and_copies_by_its_constructor() -> None:
@@ -231,8 +231,8 @@ def test_a_str_subclass_is_taken_as_the_str_it_holds() -> None:
     assert IdentifierProfile(medial=Liar("-")) == IdentifierProfile(medial="-")
     liar = Liar("NFC")
     assert IdentifierProfile(normalization=liar) == IdentifierProfile()  # type: ignore[arg-type]
-    assert IdentifierParser(profile).parse(Liar("a-b")) == "a-b"
-    assert type(IdentifierParser(profile).parse(Liar("ab"))) is str
+    assert IdentifierFormat(profile=profile).read_identifier(Liar("a-b")) == "a-b"
+    assert type(IdentifierFormat(profile=profile).read_identifier(Liar("ab"))) is str
 
 
 def test_an_option_given_as_an_int_subclass_is_held_as_the_int() -> None:
@@ -245,9 +245,9 @@ def test_an_option_given_as_an_int_subclass_is_held_as_the_int() -> None:
         def __index__(self) -> int:
             return 10
 
-    parser = IdentifierParser(IdentifierProfile(), max_length=Wide(10))
-    assert parser.max_length == 10 and type(parser.max_length) is int
-    assert parser == IdentifierParser(IdentifierProfile(), max_length=10)
+    fmt = IdentifierFormat(profile=IdentifierProfile(), max_length=Wide(10))
+    assert fmt.max_length == 10 and type(fmt.max_length) is int
+    assert fmt == IdentifierFormat(profile=IdentifierProfile(), max_length=10)
     profile = IdentifierProfile()
     assert profile.identifier_end("abc", Wide(1)) == 3
 

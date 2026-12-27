@@ -1,7 +1,7 @@
 """
-Unicode identifiers and their security: the profiles of UAX #31 and a parser of identifiers, the
-normalization forms of UAX #15 and ``NFKC_Casefold``, and the skeletons, confusables and
-restriction levels of UTS #39.
+Unicode identifiers and their security: the profiles of UAX #31 and a format that reads and writes
+identifiers, the normalization forms of UAX #15 and ``NFKC_Casefold``, and the skeletons,
+confusables and restriction levels of UTS #39.
 
 A host answers what it can. The properties of a character and the four forms are
 ``unicodedata``'s and ``str.isidentifier``'s, so of the version of Unicode that the interpreter
@@ -17,6 +17,7 @@ from ._errors import (
     IdentifierParserError,
     IdentifierSyntaxError,
 )
+from ._format import IdentifierFormat, IdentifierValue
 from ._forms import is_normalized, normalize
 from ._host import (
     is_default_ignorable,
@@ -32,7 +33,6 @@ from ._host import (
     script_of,
 )
 from ._joiners import joiner_permitted
-from ._parser import IdentifierParser
 from ._profile import IdentifierProfile, IncoherentProfileError, Violation
 from ._properties import ZWJ, ZWNJ
 from ._types import (
@@ -65,11 +65,12 @@ __all__ = [
     "ConfusableScope",
     "Constraint",
     "IdentifierConstraintError",
+    "IdentifierFormat",
     "IdentifierLimitError",
-    "IdentifierParser",
     "IdentifierParserError",
     "IdentifierProfile",
     "IdentifierSyntaxError",
+    "IdentifierValue",
     "IncoherentProfileError",
     "JoiningType",
     "Limit",
@@ -102,11 +103,12 @@ for _public in (
     Collision,
     ConfusableScope,
     IdentifierConstraintError,
+    IdentifierFormat,
     IdentifierLimitError,
     IdentifierParserError,
-    IdentifierParser,
     IdentifierProfile,
     IdentifierSyntaxError,
+    IdentifierValue,
     IncoherentProfileError,
     Unicode,
     Violation,

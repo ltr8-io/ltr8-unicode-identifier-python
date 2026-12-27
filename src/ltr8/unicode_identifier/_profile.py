@@ -2,7 +2,7 @@
 An identifier profile (UAX #31), its violations, and the judgement of a text by one.
 
 ``judge`` is the one place a text is read for the shape ``Start Continue* (Medial Continue+)*``.
-``violation`` and a parser both ask it, and neither makes a ``Violation`` it does not give.
+``violation`` and a format both ask it, and neither makes a ``Violation`` it does not give.
 """
 
 import unicodedata
@@ -582,7 +582,7 @@ def judge(
     """
     The first fault of ``text`` as an identifier of the profile, as a rule and an index of the
     text, or None where it has none. ``check_form`` asks whether the text is in the profile's form,
-    which a parser's value always is.
+    which a format's value always is.
     """
     size = len(text)
     if size == 0:

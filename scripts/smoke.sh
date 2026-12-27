@@ -42,8 +42,8 @@ import sys
 
 import ltr8.unicode_identifier
 from ltr8.unicode_identifier import (
+    IdentifierFormat,
     IdentifierLimitError,
-    IdentifierParser,
     IdentifierProfile,
     IdentifierSyntaxError,
     Unicode,
@@ -54,27 +54,27 @@ installed = pathlib.Path(ltr8.unicode_identifier.__file__).resolve()
 if not installed.is_relative_to(pathlib.Path(sys.prefix).resolve()):
     sys.exit(f"imported from {installed}, not from the environment")
 
-parser = IdentifierParser(IdentifierProfile(normalization="NFKC_CASEFOLD"))
-if parser.parse("ABC") != "abc":
-    sys.exit("the form was not applied")
-if IdentifierParser(IdentifierProfile(), max_length=3).is_valid("abcd"):
+fmt = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC_CASEFOLD"))
+if fmt.read_identifier("ABC") != "abc" or fmt.write_str("ABC") != "ABC":
+    sys.exit("the form was not applied, or the text not written as given")
+if IdentifierFormat(max_length=3).is_valid("abcd"):
     sys.exit("a text past max_length was read")
 try:
-    parser.parse("a" * 8193)
+    fmt.read_identifier("a" * 8193)
 except IdentifierLimitError as error:
     if (error.limit, error.bound, error.index) != ("INPUT_LENGTH", 8192, 8192):
         sys.exit(f"refused for {error.limit} {error.bound} at {error.index}")
 else:
     sys.exit("a text past the input ceiling was read")
 try:
-    parser.parse("q" + "\u0301" * 31)
+    fmt.read_identifier("q" + "\u0301" * 31)
 except IdentifierLimitError as error:
     if (error.limit, error.bound, error.index) != ("MARKS_IN_A_ROW", 30, 1):
         sys.exit(f"refused for {error.limit} {error.bound} at {error.index}")
 else:
     sys.exit("a text of 31 marks in a row was read")
 try:
-    parser.parse("a b")
+    fmt.read_identifier("a b")
 except IdentifierSyntaxError as error:
     if (error.rule, error.index) != ("NOT_IDENTIFIER_CHARACTER", 1):
         sys.exit(f"refused for {error.rule} at {error.index}")

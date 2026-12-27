@@ -5,6 +5,40 @@ in every port; its patch is this port's own.
 
 ## Unreleased
 
+- **Breaking: `IdentifierParser` is removed**, and `IdentifierFormat` takes its place
+  (ltr8-io/ltr8-io-standards#99). Gone are `IdentifierParser(profile, min_length=, max_length=)`,
+  `parse`, `try_parse`, `is_valid`, `refusal`, `profile`, `min_length` and `max_length` of a parser.
+  `README.md`, Moving from 1.1, gives the call that replaces each. A format reads every text a
+  parser of the same options read, to the same identifier, and refuses every other with the same
+  error, the same rule and the same index. `refusal`, which answered the error in place of raising
+  it, has no successor: a caller catches the error of `read_identifier`, or gives a refusal of its
+  own.
+- **Breaking: the profile is given by keyword**: `IdentifierFormat(profile=...)`, and it is
+  `IdentifierProfile()` where none is given.
+- **Added: `IdentifierFormat`**, which reads and writes an identifier of one profile under one set
+  of options.
+  - `IdentifierFormat(*, profile, min_length, max_length, read_refusal, write_refusal)`, each by
+    keyword, and `IdentifierFormat.STANDARD`, the format of none, UAX #31's default identifier in
+    `NFC`. `profile`, `min_length` and `max_length` answer what is in force, given or by default.
+  - `read_identifier` answers the identifier, `read_str` the text as given and `read_value` what
+    an `IdentifierValue` given at the read makes of the text, its range and the identifier;
+    `try_read_identifier`, `try_read_str` and `try_read_value` answer `None` in place of a refusal,
+    and `is_valid` a `bool`. Each takes a whole text or the range `pos` and `endpos` of one, as
+    `re.Pattern.match` does. A value function that answers `None` is a `TypeError`.
+  - `write_str` answers a text that `read_str` reads, as it is given, and refuses one it would
+    refuse; `is_writable_str` answers whether it would.
+  - `IdentifierFormat.ReadRefusal` has `syntax`, `length` and `limit`, each handed the very text the
+    read was given, its range and the format, and answering the exception to raise; `syntax` is
+    handed the value the form made and the index in it, where the form changed the range, and
+    `None` for both where it did not. `IdentifierFormat.WriteRefusal` has the same three, handed
+    the caller's own text, and `length` no text. `DEFAULT_READ_REFUSAL` and
+    `DEFAULT_WRITE_REFUSAL` answer the library's errors. A refusal of the caller's is part of the
+    format's equality.
+  - The quiet reads, `is_valid` and `is_writable_str` raise no exception in the library's frames
+    and call no refusal.
+- **Changed: the hub's suite is read at commit `2468269`**, in place of `9e02ea5`; only the hub's
+  documents changed between them.
+
 ## 1.1.0 - 2026-12-17
 
 The first release. It answers the profiles and the parser of UAX #31, the normalization forms of

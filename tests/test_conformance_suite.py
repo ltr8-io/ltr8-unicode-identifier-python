@@ -26,19 +26,19 @@ import pytest
 
 from ltr8.unicode_identifier import (
     IdentifierConstraintError,
+    IdentifierFormat,
     IdentifierLimitError,
-    IdentifierParser,
     IdentifierProfile,
     IdentifierSyntaxError,
 )
-from tests import LONE
+from tests import LONE, refusal_of
 from tests.suite_reader import (
     Accepted,
     Broken,
     Case,
     Family,
     Format,
-    NoParser,
+    NoFormat,
     Refused,
     Shape,
     read_suite,
@@ -144,15 +144,15 @@ FORMATS = {"identifier": FORMAT}
 # What the library answers, as the suite states it.
 
 
-def _parser(options: Mapping[str, Any]) -> IdentifierParser:
-    """The parser that the options are, as the library takes them: a text is a ``str``."""
+def _format(options: Mapping[str, Any]) -> IdentifierFormat:
+    """The format that the options are, as the library takes them: a text is a ``str``."""
     given: dict[str, Any] = {
         name: text_value(value) if name in TEXT_OPTIONS else value
         for name, value in options.items()
         if name not in LENGTH_OPTIONS
     }
     lengths = {name: options[name] for name in LENGTH_OPTIONS if name in options}
-    return IdentifierParser(IdentifierProfile(**given), **lengths)
+    return IdentifierFormat(profile=IdentifierProfile(**given), **lengths)
 
 
 def marks_of(case: Case) -> frozenset[str]:
@@ -223,48 +223,87 @@ def _expected(case: Case, start: int) -> tuple[object, ...]:
 
 def judge(case: Case) -> list[str]:
     """What the library answers that the case does not state, a line for each entry point."""
-    if isinstance(case.outcome, NoParser):
+    if isinstance(case.outcome, NoFormat):
         try:
-            _parser(case.options)
+            _format(case.options)
         except ValueError:
             return []
         except Exception as error:  # whatever else is raised fails the case, and not the run
             return [f"options: the options raise {error!r}, and not a ValueError"]
-        return ["options: the options make a parser"]
+        return ["options: the options make a format"]
     if case.text is None:
         raise AssertionError(f"{case.id} has no text")
     text = case.text
-    parser = _parser(case.options)
+    # The format of the case's options, and the constant where it has none.
+    formats = [_format(case.options)]
+    if not case.options:
+        formats.append(IdentifierFormat.STANDARD)
     failures: list[str] = []
-    for before, after in (("", ""), (_BEFORE, _AFTER)):
-        start = len(before)
-        failures += _ask(
-            parser, before + text + after, start, start + len(text), _expected(case, start)
-        )
+    for fmt in formats:
+        for before, after in (("", ""), (_BEFORE, _AFTER)):
+            start = len(before)
+            failures += _ask(
+                fmt, before + text + after, start, start + len(text), _expected(case, start)
+            )
+        failures += _write(fmt, text, _expected(case, 0))
     return failures
 
 
 def _ask(
-    parser: IdentifierParser, larger: str, start: int, end: int, wanted: tuple[object, ...]
+    fmt: IdentifierFormat, larger: str, start: int, end: int, wanted: tuple[object, ...]
 ) -> list[str]:
-    """What each entry point answers of the range, set against what the case states."""
+    """What each read answers of the range, set against what the case states."""
     failures: list[str] = []
-    got = _answer(lambda: parser.parse(larger, start, end))
+    read = wanted[0] == "read"
+    got = _answer(lambda: fmt.read_identifier(larger, start, end))
     if got != wanted:
-        failures.append(f"parse: {got}, and not {wanted}")
-    tried = _answer(lambda: parser.try_parse(larger, start, end))
-    should = wanted if wanted[0] == "read" else ("none",)
+        failures.append(f"read_identifier: {got}, and not {wanted}")
+    tried = _answer(lambda: fmt.try_read_identifier(larger, start, end))
+    should = wanted if read else ("none",)
     if tried != should:
-        failures.append(f"try_parse: {tried}, and not {should}")
-    valid = _answer(lambda: parser.is_valid(larger, start, end))
-    if valid != (("valid",) if wanted[0] == "read" else ("invalid",)):
+        failures.append(f"try_read_identifier: {tried}, and not {should}")
+    valid = _answer(lambda: fmt.is_valid(larger, start, end))
+    if valid != (("valid",) if read else ("invalid",)):
         failures.append(f"is_valid: {valid}")
-    refusal = _answer(lambda: parser.refusal(larger, start, end))
-    if wanted[0] == "read":
-        if refusal != ("none",):
-            failures.append(f"refusal: {refusal}, and not none")
-    elif refusal != wanted:
-        failures.append(f"refusal: {refusal}, and not {wanted}")
+    # The text as given, where the read reads it, and the same refusal where it does not.
+    given = ("read", larger[start:end]) if read else wanted
+    text = _answer(lambda: fmt.read_str(larger, start, end))
+    if text != given:
+        failures.append(f"read_str: {text}, and not {given}")
+    tried = _answer(lambda: fmt.try_read_str(larger, start, end))
+    if tried != (given if read else ("none",)):
+        failures.append(f"try_read_str: {tried}, and not {given}")
+
+    # The value function is handed the very text, the range and the identifier.
+    def value(handed: str, pos: int, endpos: int, identifier: str) -> str:
+        if handed is not larger or (pos, endpos) != (start, end):
+            return "the value function was handed another text or range"
+        return identifier
+
+    made = _answer(lambda: fmt.read_value(larger, value, start, end))
+    if made != wanted:
+        failures.append(f"read_value: {made}, and not {wanted}")
+    tried = _answer(lambda: fmt.try_read_value(larger, value, start, end))
+    if tried != should:
+        failures.append(f"try_read_value: {tried}, and not {should}")
+    return failures
+
+
+def _write(fmt: IdentifierFormat, text: str, wanted: tuple[object, ...]) -> list[str]:
+    """The write of the case's text: as given where the read reads it, refused as it refuses."""
+    failures: list[str] = []
+    read = wanted[0] == "read"
+    written = _answer(lambda: fmt.write_str(text))
+    if written != (("read", text) if read else wanted):
+        failures.append(f"write_str: {written}, and not {wanted if not read else text!a}")
+    writable = _answer(lambda: fmt.is_writable_str(text))
+    if writable != (("valid",) if read else ("invalid",)):
+        failures.append(f"is_writable_str: {writable}")
+    if read and written == ("read", text):
+        # What is written reads back to the same identifier.
+        again = _answer(lambda: fmt.read_identifier(fmt.write_str(text)))
+        if again != wanted:
+            failures.append(f"write_str: read again {again}, and not {wanted}")
     return failures
 
 
@@ -398,7 +437,7 @@ def test_asks_every_case_there_is() -> None:
         )
     ]
     assert len(below) == BELOW_ZERO
-    assert all(isinstance(case.outcome, NoParser) for case in below)
+    assert all(isinstance(case.outcome, NoFormat) for case in below)
     assert all(not marks_of(case) & DECLARED for case in below)
     # The 55 cases of a lone surrogate are run, but one that holds a joiner on a host of 15.0.
     run = [case for case in cases if not marks_of(case) & DECLARED]
@@ -453,8 +492,8 @@ def _held_to_the_limit(limit: str, cases: list[Case], figure: int) -> None:
     for case in cases:
         assert isinstance(case.outcome, Refused) and case.outcome.value is None
         assert case.text is not None
-        parser = _parser(case.options)
-        refusal = parser.refusal(case.text)
+        fmt = _format(case.options)
+        refusal = refusal_of(fmt, case.text)
         assert isinstance(refusal, IdentifierLimitError), case.id
         assert (refusal.limit, refusal.bound, refusal.index) == (
             limit,
@@ -462,7 +501,9 @@ def _held_to_the_limit(limit: str, cases: list[Case], figure: int) -> None:
             case.outcome.index,
         ), case.id
         with pytest.raises(IdentifierLimitError):
-            parser.parse(case.text)
+            fmt.read_identifier(case.text)
+        with pytest.raises(IdentifierLimitError):
+            fmt.write_str(case.text)
 
 
 def test_each_case_of_the_input_ceiling_is_refused_as_the_limit_with_its_figure_and_index() -> None:
@@ -586,15 +627,21 @@ def test_finds_a_wrong_reason_and_a_wrong_index_of_each_reason() -> None:
                 replace(case, outcome=replace(case.outcome, index=index + 1)),
                 *([replace(case, outcome=replace(case.outcome, index=index - 1))] if index else []),
             ):
-                _fails(case, wrong, "parse", "refusal")
+                _fails(case, wrong, "read_identifier", "read_str")
 
 
 def test_finds_a_refusal_that_is_a_read_and_a_read_that_is_a_refusal() -> None:
     for case in _first_and_last(lambda case: isinstance(case.outcome, Refused)):
-        _fails(case, replace(case, outcome=Accepted("x", None)), "parse", "try_parse", "is_valid")
+        _fails(
+            case,
+            replace(case, outcome=Accepted("x", None)),
+            "read_identifier",
+            "try_read_identifier",
+            "is_valid",
+        )
     for case in _first_and_last(lambda case: isinstance(case.outcome, Accepted)):
         wrong = replace(case, outcome=Refused("EMPTY", 0))
-        _fails(case, wrong, "parse", "try_parse", "is_valid", "refusal")
+        _fails(case, wrong, "read_identifier", "try_read_identifier", "is_valid", "read_str")
 
 
 def test_finds_a_wrong_value_read() -> None:
@@ -602,15 +649,20 @@ def test_finds_a_wrong_value_read() -> None:
         assert isinstance(case.outcome, Accepted)
         value = case.outcome.value
         for changed in (value + "a", value[:-1], "a" + value):
-            _fails(case, replace(case, outcome=Accepted(changed, None)), "parse", "try_parse")
+            _fails(
+                case,
+                replace(case, outcome=Accepted(changed, None)),
+                "read_identifier",
+                "try_read_identifier",
+            )
 
 
 def test_finds_a_wrong_constraint_and_a_wrong_length() -> None:
     for case in _first_and_last(lambda case: isinstance(case.outcome, Broken)):
         assert isinstance(case.outcome, Broken)
         other = "min_length" if case.outcome.constraint == "max_length" else "max_length"
-        _fails(case, replace(case, outcome=Broken(other)), "parse", "refusal")
-        _fails(case, replace(case, outcome=Accepted("a", None)), "parse", "is_valid")
+        _fails(case, replace(case, outcome=Broken(other)), "read_identifier", "read_str")
+        _fails(case, replace(case, outcome=Accepted("a", None)), "read_identifier", "is_valid")
 
 
 def _limits() -> Callable[[Case], bool]:
@@ -631,15 +683,24 @@ def test_finds_a_wrong_limit_a_wrong_figure_and_a_wrong_index_of_it() -> None:
             replace(case, outcome=Broken("max_length")),
             replace(case, outcome=Accepted("a", None)),
         ):
-            _fails(case, wrong, "parse", "refusal")
+            _fails(case, wrong, "read_identifier", "read_str")
     # A syntax refusal stated as the limit, and so a constraint, is found.
     for case in _first_and_last(
         lambda c: isinstance(c.outcome, Refused) and c.outcome.reason == "NOT_START_CHARACTER"
     ):
         assert isinstance(case.outcome, Refused)
-        _fails(case, replace(case, outcome=replace(case.outcome, reason="INPUT_LENGTH")), "parse")
+        _fails(
+            case,
+            replace(case, outcome=replace(case.outcome, reason="INPUT_LENGTH")),
+            "read_identifier",
+        )
     for case in _first_and_last(lambda c: isinstance(c.outcome, Broken)):
-        _fails(case, replace(case, outcome=Refused("INPUT_LENGTH", 8192)), "parse", "refusal")
+        _fails(
+            case,
+            replace(case, outcome=Refused("INPUT_LENGTH", 8192)),
+            "read_identifier",
+            "read_str",
+        )
 
 
 def test_finds_a_figure_of_the_limit_that_is_not_the_hubs(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -652,8 +713,8 @@ def test_finds_a_figure_of_the_limit_that_is_not_the_hubs(monkeypatch: pytest.Mo
         assert any("limit" in line for line in report.failed[case.id])
 
 
-def test_finds_options_that_make_a_parser_where_none_is_to_be_and_none_where_one_is() -> None:
-    for case in _first_and_last(lambda case: isinstance(case.outcome, NoParser)):
+def test_finds_options_that_make_a_format_where_none_is_to_be_and_none_where_one_is() -> None:
+    for case in _first_and_last(lambda case: isinstance(case.outcome, NoFormat)):
         _fails(case, replace(case, outcome=Accepted("a", None), text="a"), "raised")
     for case in _first_and_last(lambda case: bool(case.options) and case.text is not None):
         bad = {**case.options, "max_length": 0}
