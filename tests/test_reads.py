@@ -196,10 +196,10 @@ def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> Non
     assert len(normalize("NFKC", "\ufdfa")) == 18
     # A write counts as its read does: the value the form makes, the figure held to the bound.
     with pytest.raises(IdentifierConstraintError) as caught:
-        stretched.write_str("\ufdfa")
+        stretched.write("\ufdfa")
     assert (caught.value.bound, caught.value.count) == (17, 18)
     with pytest.raises(IdentifierConstraintError) as caught:
-        IdentifierFormat(max_length=3).write_str("\U00020000" * 4)
+        IdentifierFormat(max_length=3).write("\U00020000" * 4)
     assert (caught.value.constraint, caught.value.bound, caught.value.count) == ("MAX_LENGTH", 3, 4)
     # At the 18 it makes, the length is no fault, and the profile refuses the spaces in it.
     fits = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC"), max_length=18)
@@ -501,8 +501,8 @@ def test_a_text_that_is_no_str_is_a_type_error(bad: Any) -> None:
         DEFAULT.read_str,
         DEFAULT.try_read_str,
         DEFAULT.is_valid,
-        DEFAULT.write_str,
-        DEFAULT.is_writable_str,
+        DEFAULT.write,
+        DEFAULT.is_writable,
         lambda text: DEFAULT.read_value(text, value),
         lambda text: DEFAULT.try_read_value(text, value),
     ]
@@ -517,6 +517,10 @@ def test_a_range_that_is_no_int_is_a_type_error(bad: Any) -> None:
         DEFAULT.read("abc", bad)
     with pytest.raises(TypeError):
         DEFAULT.read("abc", 0, bad)
+    with pytest.raises(TypeError):
+        DEFAULT.is_writable("abc", bad)
+    with pytest.raises(TypeError):
+        DEFAULT.is_writable("abc", 0, bad)
 
 
 def test_a_format_is_one_by_its_options_and_pickles_and_copies_by_them() -> None:

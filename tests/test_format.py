@@ -79,7 +79,7 @@ def test_the_members_of_a_format_are_these() -> None:
         "STANDARD",
         "WriteRefusal",
         "is_valid",
-        "is_writable_str",
+        "is_writable",
         "max_length",
         "min_length",
         "profile",
@@ -89,7 +89,7 @@ def test_the_members_of_a_format_are_these() -> None:
         "try_read",
         "try_read_str",
         "try_read_value",
-        "write_str",
+        "write",
     ]
     assert IdentifierFormat() == IdentifierFormat.STANDARD
     assert IdentifierFormat.STANDARD.profile == IdentifierProfile()
@@ -157,7 +157,7 @@ def test_a_write_refusal_is_handed_the_text_and_the_length_none() -> None:
     refusal = Refusal()
     fmt = IdentifierFormat(profile=NFKC_CASEFOLD, max_length=4, write_refusal=refusal)
     text = "x\u00c5-"
-    assert _caught(lambda: fmt.write_str(text)) == (
+    assert _caught(lambda: fmt.write(text)) == (
         "syntax",
         text,
         fmt,
@@ -166,18 +166,18 @@ def test_a_write_refusal_is_handed_the_text_and_the_length_none() -> None:
         "x\u00e5-",
         2,
     )
-    handed = _caught(lambda: fmt.write_str(text))
+    handed = _caught(lambda: fmt.write(text))
     assert handed[1] is text
-    assert _caught(lambda: fmt.write_str("ABCDE")) == ("length", fmt, "MAX_LENGTH", 5, 4)
+    assert _caught(lambda: fmt.write("ABCDE")) == ("length", fmt, "MAX_LENGTH", 5, 4)
     marks = "a" + "\u0301" * 31
-    assert _caught(lambda: fmt.write_str(marks)) == ("limit", marks, fmt, "MARKS_IN_A_ROW", 30, 1)
+    assert _caught(lambda: fmt.write(marks)) == ("limit", marks, fmt, "MARKS_IN_A_ROW", 30, 1)
     assert refusal.calls == 4
 
     # A refused write answers nothing, and a written text is a plain str.
     class Mine(str):
         __slots__ = ()
 
-    written = fmt.write_str(Mine("Ab"))
+    written = fmt.write(Mine("Ab"))
     assert type(written) is str and written == "Ab"
 
 
@@ -185,9 +185,9 @@ def test_the_library_refusals_hold_nothing_of_the_text() -> None:
     secret = "SECRET\u00c5-"
     calls: list[Callable[[], object]] = [
         lambda: IdentifierFormat(profile=NFKC_CASEFOLD).read(secret),
-        lambda: IdentifierFormat(profile=NFKC_CASEFOLD).write_str(secret),
+        lambda: IdentifierFormat(profile=NFKC_CASEFOLD).write(secret),
         lambda: IdentifierFormat(max_length=3).read("SECRET"),
-        lambda: IdentifierFormat(max_length=3).write_str("SECRET"),
+        lambda: IdentifierFormat(max_length=3).write("SECRET"),
         lambda: IdentifierFormat.STANDARD.read_value("SECRET" + "\u0301" * 31, _name),
     ]
     for call in calls:
@@ -240,7 +240,8 @@ def test_a_quiet_read_and_the_check_call_no_refusal_and_raise_nothing() -> None:
                 assert fmt.try_read_str(text) is None
                 assert fmt.try_read_value(text, _name) is None
                 assert fmt.is_valid(text) is False
-                assert fmt.is_writable_str(text) is False
+                assert fmt.is_writable(text) is False
+                assert fmt.is_writable("$" + text + "$", 1, 1 + len(text)) is False
     assert refusal.calls == 0
 
 
@@ -326,24 +327,30 @@ def test_what_a_format_reads_it_writes_and_reads_again() -> None:
         )
         identifier = fmt.try_read(text)
         if identifier is None:
-            assert not fmt.is_writable_str(text) and fmt.try_read_str(text) is None
+            assert not fmt.is_writable(text) and fmt.try_read_str(text) is None
             with pytest.raises(IdentifierParserError):
-                fmt.write_str(text)
+                fmt.write(text)
             continue
         checked += 1
         # The text as given goes both ways under every option.
-        assert fmt.read_str(text) == fmt.write_str(text) == text
-        assert fmt.read(fmt.write_str(text)) == identifier
+        assert fmt.read_str(text) == fmt.write(text) == text
+        assert fmt.read(fmt.write(text)) == identifier
         # The identifier is in the form, and is written as itself: no text here is long enough
         # for a form to lengthen a run of marks past the limit.
-        assert fmt.write_str(identifier) == identifier
+        assert fmt.write(identifier) == identifier
         assert fmt.read(identifier) == identifier
     assert checked > 3_000
-    # The one exception the rule has: a run of marks a form makes longer.
-    value = IdentifierFormat.STANDARD.read("a" + "\u0344" * 30)
-    with pytest.raises(IdentifierLimitError) as caught:
-        IdentifierFormat.STANDARD.write_str(value)
-    assert (caught.value.limit, caught.value.index) == ("MARKS_IN_A_ROW", 1)
+    # The one exception the rule has, the owner's choice of 2026-12-16: a run of marks a form makes
+    # longer. The text as given is written; the identifier is refused as the limit.
+    for text, size in (("a" + "\u0344" * 30, 60), ("\ufb2d" + "\u0fb9" * 15, 33)):
+        fmt = IdentifierFormat.STANDARD
+        value = fmt.read(text)
+        assert len(value) == size
+        assert fmt.write(text) == text and fmt.is_writable(text)
+        with pytest.raises(IdentifierLimitError) as caught:
+            fmt.write(value)
+        assert caught.value.args == ("MARKS_IN_A_ROW", 30, 1)
+        assert not fmt.is_writable(value) and not fmt.is_writable("$" + value, 1)
 
 
 def test_a_format_equals_another_by_its_options_and_its_refusals() -> None:
@@ -422,7 +429,7 @@ def test_a_caller_binds_the_identifier_by_its_type_and_the_text_as_given_by_name
         bound = _bindings(fmt)
         # Two reads answer a str: the identifier, named for the library's type, is the one bound,
         # and the text as given is asked for by name.
-        assert bound == {str: (["read", "read_str"], ["write_str"])}
+        assert bound == {str: (["read", "read_str"], ["write"])}
         read = getattr(fmt, bound[str][0][0])
         write = getattr(fmt, bound[str][1][0])
         assert read(write("Ab")) == fmt.read("Ab")
@@ -436,7 +443,7 @@ def test_a_caller_binds_the_identifier_by_its_type_and_the_text_as_given_by_name
             return fmt.read_value(text, lambda t, p, e, identifier: Name(identifier))
 
         def write_name(name: Name, fmt: IdentifierFormat = fmt) -> str:
-            return fmt.write_str(name.identifier)
+            return fmt.write(name.identifier)
 
         name = read_name("abc")
         assert read_name(write_name(name)).identifier == name.identifier == "abc"
@@ -447,7 +454,7 @@ def test_one_format_reads_and_writes_in_many_threads_at_once() -> None:
     texts = [f"Stra\u00dfe{n}" for n in range(200)] + ["1a", "a" * 13]
 
     def both(text: str) -> tuple[object, object, bool]:
-        return fmt.try_read(text), fmt.try_read_str(text), fmt.is_writable_str(text)
+        return fmt.try_read(text), fmt.try_read_str(text), fmt.is_writable(text)
 
     alone = [both(text) for text in texts]
     with ThreadPoolExecutor(max_workers=4) as pool:

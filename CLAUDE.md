@@ -191,8 +191,10 @@ Each is easy to break silently; the test that holds it is named.
 - **A quiet read and a check raise nothing in the library's frames, and call no refusal.**
   `test_a_quiet_read_and_the_check_call_no_refusal_and_raise_nothing`.
 - **What a format reads it writes as given**, and the identifier read is written as itself, but
-  where a form lengthens a run of marks past the limit.
-  `test_what_a_format_reads_it_writes_and_reads_again`.
+  where a form lengthens a run of marks past the limit: that identifier is refused
+  `MARKS_IN_A_ROW` when written, the owner's choice of 2026-12-16 (the hub's `docs/answers.md`,
+  Marks in a row). The one write is the bare `write`, of no range, and its check `is_writable`
+  takes the range `is_valid` takes. `test_what_a_format_reads_it_writes_and_reads_again`.
 - **The suite is asked through the format's public surface**: every read, quiet and loud, of the
   range of a larger text, the write, and `STANDARD` where a case has no option.
   `test_conformance_suite.py`.

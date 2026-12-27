@@ -276,6 +276,9 @@ def _ask(
     valid = _answer(lambda: fmt.is_valid(larger, start, end))
     if valid != (("valid",) if read else ("invalid",)):
         failures.append(f"is_valid: {valid}")
+    writable = _answer(lambda: fmt.is_writable(larger, start, end))
+    if writable != (("valid",) if read else ("invalid",)):
+        failures.append(f"is_writable: of the range, {writable}")
     # The text as given, where the read reads it, and the same refusal where it does not.
     given = ("read", larger[start:end]) if read else wanted
     text = _answer(lambda: fmt.read_str(larger, start, end))
@@ -304,17 +307,17 @@ def _write(fmt: IdentifierFormat, text: str, wanted: tuple[object, ...]) -> list
     """The write of the case's text: as given where the read reads it, refused as it refuses."""
     failures: list[str] = []
     read = wanted[0] == "read"
-    written = _answer(lambda: fmt.write_str(text))
+    written = _answer(lambda: fmt.write(text))
     if written != (("read", text) if read else wanted):
-        failures.append(f"write_str: {written}, and not {wanted if not read else text!a}")
-    writable = _answer(lambda: fmt.is_writable_str(text))
+        failures.append(f"write: {written}, and not {wanted if not read else text!a}")
+    writable = _answer(lambda: fmt.is_writable(text))
     if writable != (("valid",) if read else ("invalid",)):
-        failures.append(f"is_writable_str: {writable}")
+        failures.append(f"is_writable: {writable}")
     if read and written == ("read", text):
         # What is written reads back to the same identifier.
-        again = _answer(lambda: fmt.read(fmt.write_str(text)))
+        again = _answer(lambda: fmt.read(fmt.write(text)))
         if again != wanted:
-            failures.append(f"write_str: read again {again}, and not {wanted}")
+            failures.append(f"write: read again {again}, and not {wanted}")
     return failures
 
 
@@ -514,7 +517,7 @@ def _held_to_the_limit(limit: str, cases: list[Case], figure: int) -> None:
         with pytest.raises(IdentifierLimitError):
             fmt.read(case.text)
         with pytest.raises(IdentifierLimitError):
-            fmt.write_str(case.text)
+            fmt.write(case.text)
 
 
 def test_each_case_of_the_input_ceiling_is_refused_as_the_limit_with_its_figure_and_index() -> None:

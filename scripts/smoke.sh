@@ -55,7 +55,7 @@ if not installed.is_relative_to(pathlib.Path(sys.prefix).resolve()):
     sys.exit(f"imported from {installed}, not from the environment")
 
 fmt = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC_CASEFOLD"))
-if fmt.read("ABC") != "abc" or fmt.write_str("ABC") != "ABC":
+if fmt.read("ABC") != "abc" or fmt.write("ABC") != "ABC":
     sys.exit("the form was not applied, or the text not written as given")
 if IdentifierFormat(max_length=3).is_valid("abcd"):
     sys.exit("a text past max_length was read")

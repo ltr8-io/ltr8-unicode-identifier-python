@@ -42,7 +42,7 @@ fmt.read("Stra\u00dfe")  # 'strasse'
 fmt.read_str("Stra\u00dfe")  # 'Stra\xdfe'
 fmt.try_read("1abc")  # None
 fmt.is_valid("a b")  # False
-fmt.write_str("_x")  # '_x'
+fmt.write("_x")  # '_x'
 
 try:
     fmt.read("a-b")
@@ -103,20 +103,39 @@ fmt.read_value("x=abc;", lambda text, pos, endpos, name: (pos, endpos, name), 2,
 fmt.try_read_value("x=1bc;", lambda text, pos, endpos, name: name, 2, 5)  # None
 ```
 
-**Write an identifier.** `write_str` answers the text as it is given, where `read_str` reads it,
-and refuses it where that read refuses it. An identifier has no parts, so it is the one write.
-Since a form can make a run of marks longer, the identifier read can be a text the same format
-refuses to write: `a` and 30 of U+0344 read under `NFC` to 59 marks in a row.
+**Write an identifier.** `write` answers the text as it is given, where `read_str` reads it, and
+refuses it where that read refuses it, with the same error. An identifier is a `str` and has no
+parts, so it is the one write. `is_writable` answers whether `write` would write a text, or the
+range of one that `pos` and `endpos` give, as `is_valid` does.
 
 ```python
 from ltr8.unicode_identifier import IdentifierFormat
 
 fmt = IdentifierFormat.STANDARD
-fmt.write_str("abc")  # 'abc'
-fmt.is_writable_str("1abc")  # False
-value = fmt.read("a" + "\u0344" * 30)
-len(value)  # 60
-fmt.is_writable_str(value)  # False
+fmt.write("abc")  # 'abc'
+fmt.is_writable("1abc")  # False
+fmt.is_writable("x=abc;", 2, 5)  # True
+```
+
+**The one identifier a read answers and a write refuses.** More than 30 marks in a row is a limit,
+counted in the text as it is written. A form can lengthen a run of marks, so the identifier that a
+read answers can hold a run that a write of it refuses, as `MARKS_IN_A_ROW`. Only an identifier
+whose run of marks its form lengthened past 30 is refused so; every other identifier is written as
+itself and reads again as itself. This is the owner's choice of 2026-12-16, over judging the run a
+second time on the value (the hub's `docs/answers.md`, Marks in a row). The text as given is always
+written: `write` of a text that a read reads never refuses it. Under `NFC` one such text is U+FB2D
+and 15 of U+0FB9, 16 code points with 15 marks in a row, whose identifier is 33 code points with 32
+marks in a row:
+
+```python
+from ltr8.unicode_identifier import IdentifierFormat
+
+fmt = IdentifierFormat.STANDARD
+text = "\ufb2d" + "\u0fb9" * 15
+value = fmt.read(text)
+len(value)  # 33
+fmt.write(text) == text  # True
+fmt.is_writable(value)  # False
 ```
 
 **Refuse in one's own way.** A format is given a refusal of the caller's for its reads, and one
@@ -210,7 +229,7 @@ joiner_permitted("a\u200cb", 1)  # False
 | `fmt.profile`, `fmt.min_length`, `fmt.max_length` | What holds in a format, the defaults included |
 | `fmt.read(text, /, pos=0, endpos=sys.maxsize)`, `fmt.read_str`, `fmt.read_value(text, value, /, pos, endpos)` | The identifier, a `str`; the text as given; and what the caller's value function makes |
 | `fmt.try_read`, `fmt.try_read_str`, `fmt.try_read_value`, `fmt.is_valid` | The same, with `None` in place of a refusal, and whether a read reads |
-| `fmt.write_str(text, /)`, `fmt.is_writable_str(text, /)` | The text as given, where it reads, and whether it does |
+| `fmt.write(text, /)`, `fmt.is_writable(text, /, pos=0, endpos=sys.maxsize)` | The text as given, where it reads, and whether it, or a range of it, does |
 | `IdentifierValue` | The shape of a value function: `(text, pos, endpos, identifier, /) -> T` |
 | `IdentifierFormat.ReadRefusal`, `IdentifierFormat.WriteRefusal`, `DEFAULT_READ_REFUSAL`, `DEFAULT_WRITE_REFUSAL` | The methods a refusal of the caller's has, and the library's own |
 | `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierLimitError`, `IdentifierParserError` | The library's refusals: a text that is no identifier, a value of a length it declines, and a text over a limit: the input ceiling or marks in a row; and their base |
@@ -295,7 +314,7 @@ every other with the same error.
   is a length not set, and so is the profile `IdentifierProfile()`.
 - **Two reads answer a `str`.** `read` answers the identifier, which is kept and
   compared, and `read_str` the text as given; a caller that binds a field of type `str` binds
-  `read`, and asks for `read_str` by name. `write_str` writes what `read_str` reads.
+  `read`, and asks for `read_str` by name. `write` writes what `read_str` reads.
 - **A refusal of the caller's answers the exception**, which the format raises outside any `except`
   block. A read's `syntax` is handed, beside the rule and the index, the value the form made and the
   index in it, where the form changed the range, and `None` for both where it did not. A write's

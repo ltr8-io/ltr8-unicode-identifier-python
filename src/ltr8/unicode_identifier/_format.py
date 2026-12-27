@@ -46,9 +46,12 @@ class IdentifierFormat:
     ``read_refusal`` answers. Beside each is one whose name begins ``try_``, which answers None in
     place of a refusal, and ``is_valid``: neither calls the refusal, nor raises one.
 
-    ``write_str`` answers a text as it is given, where ``read_str`` reads it, and refuses it,
-    through the format's ``write_refusal``, where that read refuses it, for the same reason at the
-    same index. An identifier has no parts, so there is no other write.
+    ``write`` answers a text as it is given, where ``read_str`` reads it, and refuses it, through
+    the format's ``write_refusal``, where that read refuses it, for the same reason at the same
+    index; ``is_writable`` answers whether it would, of a text or a range of one. An identifier is
+    a ``str``, and has no parts, so there is no other write. A form can lengthen a run of marks, so
+    an identifier that a read answers can be one that ``write`` refuses as ``MARKS_IN_A_ROW``: the
+    library's one exception to the write rule, the owner's choice of 2026-12-16.
 
     A text is judged in this order, and refused for the first that refuses it: its length against
     the 8,192 code points a format reads, a limit no option moves; a lone surrogate; more than 30
@@ -296,10 +299,11 @@ class IdentifierFormat:
 
     # The write.
 
-    def write_str(self, text: str, /) -> str:
+    def write(self, text: str, /) -> str:
         """
         The text as it is given, a plain ``str``, where ``read_str`` reads it, and so where
-        ``read`` reads it to the identifier of the text it gives back.
+        ``read`` reads it to the identifier of the text it gives back. It takes no range, as the
+        Java's and the TypeScript's take none: a caller slices the text first.
 
         Raises:
             Exception: what the format's ``write_refusal`` answers where the read would refuse the
@@ -319,9 +323,13 @@ class IdentifierFormat:
             raise self._write_refusal.limit(text, self, found.limit, found.bound, found.where)
         return str.__getitem__(text, slice(start, end))
 
-    def is_writable_str(self, text: str, /) -> bool:
-        """Whether ``write_str`` writes the text: what ``is_valid`` answers of it whole."""
-        return self.is_valid(text)
+    def is_writable(self, text: str, /, pos: int = 0, endpos: int = _END) -> bool:
+        """
+        Whether ``write`` would write the text, or the range of it that ``pos`` and ``endpos``
+        give, as the Java's and the TypeScript's check takes one: what ``is_valid`` answers, and,
+        as it, raising nothing and calling no refusal.
+        """
+        return self.is_valid(text, pos, endpos)
 
     # What the reads and the write share.
 

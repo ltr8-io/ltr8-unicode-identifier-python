@@ -25,8 +25,10 @@ in every port; its patch is this port's own.
     `try_read`, `try_read_str` and `try_read_value` answer `None` in place of a refusal,
     and `is_valid` a `bool`. Each takes a whole text or the range `pos` and `endpos` of one, as
     `re.Pattern.match` does. A value function that answers `None` is a `TypeError`.
-  - `write_str` answers a text that `read_str` reads, as it is given, and refuses one it would
-    refuse; `is_writable_str` answers whether it would.
+  - `write` answers a text that `read_str` reads, as it is given, and refuses one it would
+    refuse; `is_writable` answers whether it would, of a whole text or of the range `pos` and
+    `endpos` of one. An identifier that a form lengthened to more than 30 marks in a row is read
+    and not written, the owner's choice of 2026-12-16; the text it was read from is written.
   - `IdentifierFormat.ReadRefusal` has `syntax`, `length` and `limit`, each handed the very text the
     read was given, its range and the format, and answering the exception to raise; `syntax` is
     handed the value the form made and the index in it, where the form changed the range, and
@@ -34,7 +36,7 @@ in every port; its patch is this port's own.
     the caller's own text, and `length` no text. `DEFAULT_READ_REFUSAL` and
     `DEFAULT_WRITE_REFUSAL` answer the library's errors. A refusal of the caller's is part of the
     format's equality.
-  - The quiet reads, `is_valid` and `is_writable_str` raise no exception in the library's frames
+  - The quiet reads, `is_valid` and `is_writable` raise no exception in the library's frames
     and call no refusal.
 - **Added: `IdentifierConstraintError.count`**, the code points of the value held to the bound: of
   the value the form made of the range read, or of the text to write. It is the third argument,
