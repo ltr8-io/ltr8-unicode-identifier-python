@@ -39,9 +39,9 @@ class IdentifierFormat:
     Reads a text as an identifier of one profile, and writes one, under one set of options.
 
     A read puts the text in the profile's form, judges what that makes as
-    ``IdentifierProfile.violation`` does, and answers it. ``read_identifier`` answers the
+    ``IdentifierProfile.violation`` does, and answers it. ``read`` answers the
     identifier, the value that is kept and compared; ``read_str`` the text as it was given, judged
-    as ``read_identifier`` judges it; and ``read_value`` what the caller's value function, given
+    as ``read`` judges it; and ``read_value`` what the caller's value function, given
     at the read, makes of the text and the identifier. A refused read raises what the format's
     ``read_refusal`` answers. Beside each is one whose name begins ``try_``, which answers None in
     place of a refusal, and ``is_valid``: neither calls the refusal, nor raises one.
@@ -217,7 +217,7 @@ class IdentifierFormat:
 
     # The reads.
 
-    def read_identifier(self, text: str, /, pos: int = 0, endpos: int = _END) -> str:
+    def read(self, text: str, /, pos: int = 0, endpos: int = _END) -> str:
         """
         The identifier the text, or the range of it, is: what the profile's form makes of it,
         which is the text itself where it is a whole ``str`` in the form already.
@@ -238,15 +238,15 @@ class IdentifierFormat:
             raise self._refused(text, start, end, found)
         return found
 
-    def try_read_identifier(self, text: str, /, pos: int = 0, endpos: int = _END) -> str | None:
-        """As ``read_identifier``, with None in place of a refusal. A wrong type still raises."""
+    def try_read(self, text: str, /, pos: int = 0, endpos: int = _END) -> str | None:
+        """As ``read``, with None in place of a refusal. A wrong type still raises."""
         start, end = span(text, pos, endpos)
         found = read(self._profile, self._min, self._max, text, start, end)
         return found if isinstance(found, str) else None
 
     def read_str(self, text: str, /, pos: int = 0, endpos: int = _END) -> str:
         """
-        The text, or the range of it, as it was given, a plain ``str``, where ``read_identifier``
+        The text, or the range of it, as it was given, a plain ``str``, where ``read``
         reads it; refused where that read refuses it.
         """
         start, end = span(text, pos, endpos)
@@ -265,12 +265,12 @@ class IdentifierFormat:
         self, text: str, value: IdentifierValue[T], /, pos: int = 0, endpos: int = _END
     ) -> T:
         """
-        What ``value`` makes of the text, or the range of it, where ``read_identifier`` reads it:
+        What ``value`` makes of the text, or the range of it, where ``read`` reads it:
         ``value(text, pos, endpos, identifier)``, called once and only for a text read, with the
         range held to the text. What it raises is the read's.
 
         Raises:
-            Exception: what the format's ``read_refusal`` answers, as ``read_identifier``'s.
+            Exception: what the format's ``read_refusal`` answers, as ``read``'s.
             TypeError: if the text is no ``str``, a position no ``int``, or ``value`` answers None.
         """
         start, end = span(text, pos, endpos)
@@ -299,7 +299,7 @@ class IdentifierFormat:
     def write_str(self, text: str, /) -> str:
         """
         The text as it is given, a plain ``str``, where ``read_str`` reads it, and so where
-        ``read_identifier`` reads it to the identifier of the text it gives back.
+        ``read`` reads it to the identifier of the text it gives back.
 
         Raises:
             Exception: what the format's ``write_refusal`` answers where the read would refuse the

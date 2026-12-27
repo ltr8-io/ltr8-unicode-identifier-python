@@ -26,16 +26,13 @@ DEFAULT = IdentifierFormat(profile=IdentifierProfile())
 
 
 def test_it_reads_a_value_in_the_form_of_the_profile() -> None:
-    assert DEFAULT.read_identifier("abc") == "abc"
+    assert DEFAULT.read("abc") == "abc"
     assert (
-        IdentifierFormat(profile=IdentifierProfile(normalization="NFKC_CASEFOLD")).read_identifier(
-            "ABC"
-        )
+        IdentifierFormat(profile=IdentifierProfile(normalization="NFKC_CASEFOLD")).read("ABC")
         == "abc"
     )
     assert (
-        IdentifierFormat(profile=IdentifierProfile(normalization="NFD")).read_identifier("\u00e9")
-        == "e\u0301"
+        IdentifierFormat(profile=IdentifierProfile(normalization="NFD")).read("\u00e9") == "e\u0301"
     )
 
 
@@ -43,10 +40,10 @@ def test_the_four_entry_points_agree() -> None:
     for text in ("abc", "", "1a", "a b", "a" * 300, f"a{LONE}"):
         parsed: Any
         try:
-            parsed = DEFAULT.read_identifier(text)
+            parsed = DEFAULT.read(text)
         except IdentifierParserError as error:
             parsed = error
-        tried = DEFAULT.try_read_identifier(text)
+        tried = DEFAULT.try_read(text)
         refusal = refusal_of(DEFAULT, text)
         if isinstance(parsed, str):
             assert tried == parsed and refusal is None and DEFAULT.is_valid(text)
@@ -58,23 +55,18 @@ def test_the_four_entry_points_agree() -> None:
 
 def test_it_reads_a_range_and_an_index_is_into_the_whole_text() -> None:
     text = "--abc--"
-    assert DEFAULT.read_identifier(text, 2, 5) == "abc"
+    assert DEFAULT.read(text, 2, 5) == "abc"
     with pytest.raises(IdentifierSyntaxError) as raised:
-        DEFAULT.read_identifier(text, 2, 7)
+        DEFAULT.read(text, 2, 7)
     assert (raised.value.rule, raised.value.index) == ("NOT_IDENTIFIER_CHARACTER", 5)
     with pytest.raises(IdentifierSyntaxError) as at_start:
-        DEFAULT.read_identifier(text, 0, 3)
+        DEFAULT.read(text, 0, 3)
     assert (at_start.value.rule, at_start.value.index) == ("NOT_START_CHARACTER", 0)
-    assert (
-        DEFAULT.read_identifier("abc", 1) == "bc" and DEFAULT.read_identifier("abc", 0, 2) == "ab"
-    )
-    assert DEFAULT.read_identifier("abc", 1, sys.maxsize) == "bc"
-    assert DEFAULT.read_identifier("abc", 2, 1 << 70) == "c"
+    assert DEFAULT.read("abc", 1) == "bc" and DEFAULT.read("abc", 0, 2) == "ab"
+    assert DEFAULT.read("abc", 1, sys.maxsize) == "bc"
+    assert DEFAULT.read("abc", 2, 1 << 70) == "c"
     # A position below 0 is 0, as it is in ``re``, and an end below 0 is an empty text.
-    assert (
-        DEFAULT.read_identifier("abc", -1) == "abc"
-        and DEFAULT.read_identifier("abc", -9, 2) == "ab"
-    )
+    assert DEFAULT.read("abc", -1) == "abc" and DEFAULT.read("abc", -9, 2) == "ab"
     empty = refusal_of(DEFAULT, "abc", 0, -1)
     assert isinstance(empty, IdentifierSyntaxError) and (empty.rule, empty.index) == ("EMPTY", 0)
     assert (
@@ -92,16 +84,16 @@ def test_the_halves_of_a_pair_that_a_range_cuts_are_lone_ones() -> None:
 def test_a_form_that_changes_the_text_gives_an_index_into_the_text_and_not_its_value() -> None:
     fmt = IdentifierFormat(profile=IdentifierProfile(normalization="NFD"))
     with pytest.raises(IdentifierSyntaxError) as raised:
-        fmt.read_identifier("\u00e9-")
+        fmt.read("\u00e9-")
     # The value is two code points before the hyphen, and the text is one.
     assert (raised.value.rule, raised.value.index) == ("NOT_IDENTIFIER_CHARACTER", 1)
     assert normalize("NFD", "\u00e9-")[2] == "-"
     with pytest.raises(IdentifierSyntaxError) as larger:
-        fmt.read_identifier("{\u00e9-}", 1, 3)
+        fmt.read("{\u00e9-}", 1, 3)
     assert larger.value.index == 2
     unchanged = IdentifierFormat(profile=IdentifierProfile(normalization="NFD"))
     with pytest.raises(IdentifierSyntaxError) as same:
-        unchanged.read_identifier("a-")
+        unchanged.read("a-")
     assert same.value.index == 1
 
 
@@ -123,8 +115,8 @@ def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
     fmt = IdentifierFormat(profile=IdentifierProfile(), max_length=limit)
     least = IdentifierFormat(profile=IdentifierProfile(), min_length=limit, max_length=limit)
     for character in ("a", "\u00e9", "\u4e00", "\U00020000"):
-        assert fmt.read_identifier(character * (limit - 1)) == character * (limit - 1)
-        assert fmt.read_identifier(character * limit) == character * limit
+        assert fmt.read(character * (limit - 1)) == character * (limit - 1)
+        assert fmt.read(character * limit) == character * limit
         over = refusal_of(fmt, character * (limit + 1))
         assert isinstance(over, IdentifierConstraintError)
         assert (over.constraint, over.bound) == ("MAX_LENGTH", limit)
@@ -148,7 +140,7 @@ def test_a_length_is_in_code_points_whatever_the_octets_of_each() -> None:
 def test_a_part_of_a_larger_text_is_held_to_its_own_length_in_code_points() -> None:
     fmt = IdentifierFormat(profile=IdentifierProfile(), max_length=3)
     text = "\U00020000" * 3 + "\u00e9\u00e9\u00e9\u00e9" + "\U00020000" * 3
-    assert fmt.read_identifier(text, 3, 6) == "\u00e9\u00e9\u00e9"
+    assert fmt.read(text, 3, 6) == "\u00e9\u00e9\u00e9"
     assert isinstance(refusal_of(fmt, text, 3, 7), IdentifierConstraintError)
     assert isinstance(refusal_of(fmt, text, 2, 6), IdentifierConstraintError)
 
@@ -169,7 +161,7 @@ def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> Non
     # e and U+0301 are two code points of the text, and NFC makes one of them: a greatest of 1
     # admits them, and a least of 2 does not.
     one = IdentifierFormat(profile=IdentifierProfile(), max_length=1)
-    assert one.read_identifier("e\u0301") == "\u00e9" and refusal_of(one, "\u00e9") is None
+    assert one.read("e\u0301") == "\u00e9" and refusal_of(one, "\u00e9") is None
     two = IdentifierFormat(profile=IdentifierProfile(), min_length=2)
     refusal = refusal_of(two, "e\u0301")
     assert isinstance(refusal, IdentifierConstraintError)
@@ -177,7 +169,7 @@ def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> Non
     assert refusal_of(two, "\u00e9\u00e9") is None
     # The other way: one code point that NFD makes two.
     nfd = IdentifierProfile(normalization="NFD")
-    assert IdentifierFormat(profile=nfd, max_length=2).read_identifier("\u00e9") == "e\u0301"
+    assert IdentifierFormat(profile=nfd, max_length=2).read("\u00e9") == "e\u0301"
     assert IdentifierFormat(profile=nfd, min_length=2).is_valid("\u00e9")
     over = refusal_of(IdentifierFormat(profile=nfd, max_length=1), "\u00e9")
     assert isinstance(over, IdentifierConstraintError) and over.constraint == "MAX_LENGTH"
@@ -190,14 +182,9 @@ def test_a_length_counts_the_value_that_the_form_makes_and_not_the_text() -> Non
     empty = refusal_of(IdentifierFormat(profile=folding), hyphens)
     assert isinstance(empty, IdentifierSyntaxError) and empty.rule == "EMPTY"
     # Soft hyphens past the greatest are no length of a value that holds none of them.
-    assert (
-        IdentifierFormat(profile=folding, max_length=4).read_identifier("ab" + hyphens + "cd")
-        == "abcd"
-    )
+    assert IdentifierFormat(profile=folding, max_length=4).read("ab" + hyphens + "cd") == "abcd"
     # A text over the greatest that its form shortens is read, and one that it lengthens is not.
-    assert (
-        IdentifierFormat(profile=folding, max_length=1).read_identifier("\u00ad" * 300 + "A") == "a"
-    )
+    assert IdentifierFormat(profile=folding, max_length=1).read("\u00ad" * 300 + "A") == "a"
     stretched = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC"), max_length=17)
     refusal = refusal_of(stretched, "\ufdfa")
     assert isinstance(refusal, IdentifierConstraintError) and refusal.constraint == "MAX_LENGTH"
@@ -245,13 +232,13 @@ def test_a_text_over_the_input_ceiling_is_a_limit_at_the_8193rd_code_point() -> 
     assert _limit(refusal_of(top, "a" * (CEILING + 1))) == ("INPUT_LENGTH", 8192, 8192)
     assert _limit(refusal_of(top, "a" * 100_000)) == ("INPUT_LENGTH", 8192, 8192)
     with pytest.raises(IdentifierLimitError) as raised:
-        top.read_identifier("a" * (CEILING + 1))
+        top.read("a" * (CEILING + 1))
     assert (raised.value.limit, raised.value.bound, raised.value.index) == (
         "INPUT_LENGTH",
         8192,
         8192,
     )
-    assert top.try_read_identifier("a" * (CEILING + 1)) is None
+    assert top.try_read("a" * (CEILING + 1)) is None
     assert not top.is_valid("a" * (CEILING + 1))
     assert isinstance(raised.value, IdentifierParserError)
 
@@ -272,7 +259,7 @@ def test_the_input_ceiling_is_no_multiple_of_the_greatest_length_and_no_option_m
 def test_the_input_ceiling_counts_the_text_before_its_form_and_in_code_points() -> None:
     folding = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC_CASEFOLD"))
     # 8,191 soft hyphens and a letter are read, and 8,192 and a letter are not.
-    assert folding.read_identifier("\u00ad" * (CEILING - 1) + "A") == "a"
+    assert folding.read("\u00ad" * (CEILING - 1) + "A") == "a"
     assert _limit(refusal_of(folding, "\u00ad" * CEILING + "A")) == ("INPUT_LENGTH", 8192, 8192)
     # A text that its form makes short is over the ceiling, and one that its form makes long is not
     # for that: 8,192 of U+0301 are under it whatever NFD does, and U+FDFA is 18 in NFKC.
@@ -337,16 +324,16 @@ def _marks(refusal: object) -> tuple[str, int, int]:
 
 def test_more_than_30_marks_in_a_row_is_a_limit_at_the_first_of_the_run() -> None:
     fmt = IdentifierFormat(profile=IdentifierProfile(continue_base="ID"))
-    assert fmt.read_identifier(STARTER + MARK * 30) == STARTER + MARK * 30
+    assert fmt.read(STARTER + MARK * 30) == STARTER + MARK * 30
     assert _marks(refusal_of(fmt, STARTER + MARK * 31)) == ("MARKS_IN_A_ROW", 30, 1)
     assert _marks(refusal_of(fmt, STARTER + MARK * 31 + "a")) == ("MARKS_IN_A_ROW", 30, 1)
     # Only the first run that passes 30 is the refusal, and a run of 30 before it is none.
     text = "a" + MARK * 30 + "b" + MARK * 31
     assert _marks(refusal_of(fmt, text)) == ("MARKS_IN_A_ROW", 30, 32)
     with pytest.raises(IdentifierLimitError) as raised:
-        fmt.read_identifier(STARTER + MARK * 31)
+        fmt.read(STARTER + MARK * 31)
     assert (raised.value.limit, raised.value.bound, raised.value.index) == ("MARKS_IN_A_ROW", 30, 1)
-    assert fmt.try_read_identifier(STARTER + MARK * 31) is None
+    assert fmt.try_read(STARTER + MARK * 31) is None
     assert not fmt.is_valid(STARTER + MARK * 31)
     # A text that begins with the marks is refused at 0.
     assert _marks(refusal_of(fmt, MARK * 31)) == ("MARKS_IN_A_ROW", 30, 0)
@@ -442,8 +429,8 @@ def test_marks_in_a_row_are_counted_in_the_range_and_the_index_is_into_the_whole
 
 def test_a_text_of_ascii_or_with_no_run_reads_as_it_did() -> None:
     fmt = IdentifierFormat(profile=IdentifierProfile(continue_base="ID"), max_length=2048)
-    assert fmt.read_identifier("a" * 2048) == "a" * 2048
-    assert fmt.read_identifier("\u00e9" * 2048) == "\u00e9" * 2048
+    assert fmt.read("a" * 2048) == "a" * 2048
+    assert fmt.read("\u00e9" * 2048) == "\u00e9" * 2048
     assert fmt.is_valid(("a" + MARK * 30) * 60)
 
 
@@ -497,8 +484,8 @@ def test_a_text_that_is_no_str_is_a_type_error(bad: Any) -> None:
         return identifier
 
     calls: list[Any] = [
-        DEFAULT.read_identifier,
-        DEFAULT.try_read_identifier,
+        DEFAULT.read,
+        DEFAULT.try_read,
         DEFAULT.read_str,
         DEFAULT.try_read_str,
         DEFAULT.is_valid,
@@ -515,9 +502,9 @@ def test_a_text_that_is_no_str_is_a_type_error(bad: Any) -> None:
 @pytest.mark.parametrize("bad", [None, 1.5, "1", True])
 def test_a_range_that_is_no_int_is_a_type_error(bad: Any) -> None:
     with pytest.raises(TypeError):
-        DEFAULT.read_identifier("abc", bad)
+        DEFAULT.read("abc", bad)
     with pytest.raises(TypeError):
-        DEFAULT.read_identifier("abc", 0, bad)
+        DEFAULT.read("abc", 0, bad)
 
 
 def test_a_format_is_one_by_its_options_and_pickles_and_copies_by_them() -> None:
@@ -568,7 +555,7 @@ def test_a_joiner_in_a_value_is_judged_by_its_context() -> None:
         assert not fmt.is_valid(arabic)
     else:
         assert (refusal.rule, refusal.index) == ("JOINER_OUT_OF_CONTEXT", 1)
-        assert fmt.read_identifier(arabic) == arabic
+        assert fmt.read(arabic) == arabic
 
 
 def test_a_format_with_a_least_length_keeps_it_through_a_pickle_and_a_copy() -> None:

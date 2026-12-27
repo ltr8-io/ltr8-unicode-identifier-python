@@ -14,7 +14,7 @@ def refusal_of(
 ) -> IdentifierParserError | None:
     """The library's refusal that a read of the format raises, or None where the text reads."""
     try:
-        fmt.read_identifier(text, pos, endpos)
+        fmt.read(text, pos, endpos)
     except IdentifierParserError as error:
         return error
     return None

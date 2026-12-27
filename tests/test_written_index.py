@@ -83,7 +83,7 @@ def _raised(
     fmt: IdentifierFormat, text: str, pos: int = 0, endpos: int = 1 << 30
 ) -> tuple[Rule, int]:
     with pytest.raises(IdentifierSyntaxError) as raised:
-        fmt.read_identifier(text, pos, endpos)
+        fmt.read(text, pos, endpos)
     return raised.value.rule, raised.value.index
 
 

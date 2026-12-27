@@ -256,7 +256,7 @@ def ceiling(argv: list[str]) -> int:
                 max_length=2048,
             )
             try:
-                fmt.read_identifier(text)
+                fmt.read(text)
             except IdentifierLimitError:
                 limited = True
             except IdentifierParserError:

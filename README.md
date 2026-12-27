@@ -35,17 +35,17 @@ from ltr8.unicode_identifier import (
     normalize,
 )
 
-IdentifierFormat.STANDARD.read_identifier("caf\u00e9")  # 'caf\xe9'
+IdentifierFormat.STANDARD.read("caf\u00e9")  # 'caf\xe9'
 profile = IdentifierProfile(start_add="_", normalization="NFKC_CASEFOLD")
 fmt = IdentifierFormat(profile=profile)
-fmt.read_identifier("Stra\u00dfe")  # 'strasse'
+fmt.read("Stra\u00dfe")  # 'strasse'
 fmt.read_str("Stra\u00dfe")  # 'Stra\xdfe'
-fmt.try_read_identifier("1abc")  # None
+fmt.try_read("1abc")  # None
 fmt.is_valid("a b")  # False
 fmt.write_str("_x")  # '_x'
 
 try:
-    fmt.read_identifier("a-b")
+    fmt.read("a-b")
 except IdentifierSyntaxError as refusal:
     refusal  # IdentifierSyntaxError('NOT_IDENTIFIER_CHARACTER', 1)
     (refusal.rule, refusal.index)  # ('NOT_IDENTIFIER_CHARACTER', 1)
@@ -63,8 +63,8 @@ Each example is run by the tests, and its comment is the answer.
 
 **Read an identifier.** A format is made of a profile and two lengths, which count the value that
 the profile's form makes, and reads a whole text, or a part of one by `pos` and `endpos` as
-`re.Pattern.match` does. `read_identifier` answers the identifier and raises a refusal,
-`try_read_identifier` answers `None` in place of one, and `is_valid` a `bool`; neither of those
+`re.Pattern.match` does. `read` answers the identifier and raises a refusal,
+`try_read` answers `None` in place of one, and `is_valid` a `bool`; neither of those
 raises, nor calls a refusal. A text of more than 8,192 code points, and a text with more than 30
 marks in a row, are limits, refused before the form is applied.
 
@@ -74,18 +74,18 @@ from ltr8.unicode_identifier import IdentifierFormat, IdentifierParserError, Ide
 
 def refusal(fmt, text):
     try:
-        fmt.read_identifier(text)
+        fmt.read(text)
     except IdentifierParserError as error:
         return error
 
 
 fmt = IdentifierFormat(profile=IdentifierProfile(medial="-"))
-fmt.read_identifier("--ab-c--", 2, 6)  # 'ab-c'
+fmt.read("--ab-c--", 2, 6)  # 'ab-c'
 refusal(fmt, "ab-")  # IdentifierSyntaxError('MEDIAL_AT_END', 2)
 short = IdentifierFormat(max_length=4)
 refusal(short, "abcde")  # IdentifierConstraintError('MAX_LENGTH', 4)
 one = IdentifierFormat(max_length=1)
-one.read_identifier("e\u0301")  # '\xe9'
+one.read("e\u0301")  # '\xe9'
 IdentifierFormat(min_length=3).is_valid("ab")  # False
 refusal(fmt, "a" * 8193)  # IdentifierLimitError('INPUT_LENGTH', 8192, 8192)
 refusal(fmt, "q" + "\u0301" * 31)  # IdentifierLimitError('MARKS_IN_A_ROW', 30, 1)
@@ -114,7 +114,7 @@ from ltr8.unicode_identifier import IdentifierFormat
 fmt = IdentifierFormat.STANDARD
 fmt.write_str("abc")  # 'abc'
 fmt.is_writable_str("1abc")  # False
-value = fmt.read_identifier("a" + "\u0344" * 30)
+value = fmt.read("a" + "\u0344" * 30)
 len(value)  # 60
 fmt.is_writable_str(value)  # False
 ```
@@ -140,7 +140,7 @@ class Refusal:
 
 mine = IdentifierFormat(max_length=3, read_refusal=Refusal())
 try:
-    mine.read_identifier("abcd")
+    mine.read("abcd")
 except KeyError as error:
     error.args  # ('4 code points, over 3',)
 ```
@@ -208,8 +208,8 @@ joiner_permitted("a\u200cb", 1)  # False
 | `IdentifierProfile` | The options of an identifier, and the judgement of a text by them |
 | `IdentifierFormat` | A profile with a least and a greatest length, and the caller's refusals, which reads a text and writes one: `IdentifierFormat(*, profile=None, min_length=None, max_length=None, read_refusal=None, write_refusal=None)`, and `IdentifierFormat.STANDARD`, the format of none |
 | `fmt.profile`, `fmt.min_length`, `fmt.max_length` | What holds in a format, the defaults included |
-| `fmt.read_identifier(text, /, pos=0, endpos=sys.maxsize)`, `fmt.read_str`, `fmt.read_value(text, value, /, pos, endpos)` | The identifier, a `str`; the text as given; and what the caller's value function makes |
-| `fmt.try_read_identifier`, `fmt.try_read_str`, `fmt.try_read_value`, `fmt.is_valid` | The same, with `None` in place of a refusal, and whether a read reads |
+| `fmt.read(text, /, pos=0, endpos=sys.maxsize)`, `fmt.read_str`, `fmt.read_value(text, value, /, pos, endpos)` | The identifier, a `str`; the text as given; and what the caller's value function makes |
+| `fmt.try_read`, `fmt.try_read_str`, `fmt.try_read_value`, `fmt.is_valid` | The same, with `None` in place of a refusal, and whether a read reads |
 | `fmt.write_str(text, /)`, `fmt.is_writable_str(text, /)` | The text as given, where it reads, and whether it does |
 | `IdentifierValue` | The shape of a value function: `(text, pos, endpos, identifier, /) -> T` |
 | `IdentifierFormat.ReadRefusal`, `IdentifierFormat.WriteRefusal`, `DEFAULT_READ_REFUSAL`, `DEFAULT_WRITE_REFUSAL` | The methods a refusal of the caller's has, and the library's own |
@@ -233,10 +233,10 @@ The parser is gone, and a format takes its place. Each call of 1.1 and the one t
 |---|---|
 | `IdentifierParser(profile, min_length=..., max_length=...)` | `IdentifierFormat(profile=profile, min_length=..., max_length=...)` |
 | `parser.profile`, `parser.min_length`, `parser.max_length` | `fmt.profile`, `fmt.min_length`, `fmt.max_length` |
-| `parser.parse(text, pos, endpos)` | `fmt.read_identifier(text, pos, endpos)` |
-| `parser.try_parse(text, pos, endpos)` | `fmt.try_read_identifier(text, pos, endpos)` |
+| `parser.parse(text, pos, endpos)` | `fmt.read(text, pos, endpos)` |
+| `parser.try_parse(text, pos, endpos)` | `fmt.try_read(text, pos, endpos)` |
 | `parser.is_valid(text, pos, endpos)` | `fmt.is_valid(text, pos, endpos)` |
-| `parser.refusal(text, pos, endpos)` | `fmt.read_identifier` in a `try`, which raises the same error; or a refusal of the caller's own |
+| `parser.refusal(text, pos, endpos)` | `fmt.read` in a `try`, which raises the same error; or a refusal of the caller's own |
 
 A format reads every text a parser of the same options read, to the same identifier, and refuses
 every other with the same error.
@@ -249,7 +249,7 @@ every other with the same error.
 - **A profile that cannot be made is refused.** A profile with no Start character, a medial that is
   also a Start or Continue character, and an addition that cannot be seen are each
   `IncoherentProfileError`, a `ValueError` whose `violations` says why.
-- **The value is what the form makes of the text.** `read_identifier` answers it, and judges it, so
+- **The value is what the form makes of the text.** `read` answers it, and judges it, so
   `NFKC_CASEFOLD` makes `Stra\u00dfe` the identifier `strasse`.
 - **A joiner is judged by its context.** U+200C and U+200D are Continue characters only where UTS
   #39 section 3.1.1.1 permits them, by the rules A1, A2 and B, each held to one script. A profile
@@ -292,9 +292,9 @@ every other with the same error.
 - **Two equal options are one format.** A format made of the same resolved options and the same
   refusals is equal to another and has the same `hash`, `repr` and pickle. A length at its default
   is a length not set, and so is the profile `IdentifierProfile()`.
-- **Two reads answer a `str`.** `read_identifier` answers the identifier, which is kept and
+- **Two reads answer a `str`.** `read` answers the identifier, which is kept and
   compared, and `read_str` the text as given; a caller that binds a field of type `str` binds
-  `read_identifier`, and asks for `read_str` by name. `write_str` writes what `read_str` reads.
+  `read`, and asks for `read_str` by name. `write_str` writes what `read_str` reads.
 - **A refusal of the caller's answers the exception**, which the format raises outside any `except`
   block. A read's `syntax` is handed, beside the rule and the index, the value the form made and the
   index in it, where the form changed the range, and `None` for both where it did not. A write's

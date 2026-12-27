@@ -46,7 +46,7 @@ def test_a_kept_value_holds_no_more_than_its_size() -> None:
     large = "-" * 100_000 + "abcdefgh" * 100 + "-" * 100_000
 
     def read() -> str:
-        return fmt.read_identifier(large, 100_000, 100_800)
+        return fmt.read(large, 100_000, 100_800)
 
     held = _retained(read)
     # The value is a str of 800 characters: 49 bytes of header and one byte for each.
@@ -60,8 +60,8 @@ def test_a_value_that_a_form_made_holds_no_more_than_its_size() -> None:
         profile=IdentifierProfile(normalization="NFKC_CASEFOLD"), max_length=2048
     )
     text = "ABCD" * 500
-    fmt.read_identifier("A")  # the table of the form is made once, when it is first asked
-    held = _retained(lambda: fmt.read_identifier(text))
+    fmt.read("A")  # the table of the form is made once, when it is first asked
+    held = _retained(lambda: fmt.read(text))
     assert held <= len(text) + 64
 
 

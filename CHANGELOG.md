@@ -11,7 +11,7 @@ in every port; its patch is this port's own.
   `README.md`, Moving from 1.1, gives the call that replaces each. A format reads every text a
   parser of the same options read, to the same identifier, and refuses every other with the same
   error, the same rule and the same index. `refusal`, which answered the error in place of raising
-  it, has no successor: a caller catches the error of `read_identifier`, or gives a refusal of its
+  it, has no successor: a caller catches the error of `read`, or gives a refusal of its
   own.
 - **Breaking: the profile is given by keyword**: `IdentifierFormat(profile=...)`, and it is
   `IdentifierProfile()` where none is given.
@@ -20,9 +20,9 @@ in every port; its patch is this port's own.
   - `IdentifierFormat(*, profile, min_length, max_length, read_refusal, write_refusal)`, each by
     keyword, and `IdentifierFormat.STANDARD`, the format of none, UAX #31's default identifier in
     `NFC`. `profile`, `min_length` and `max_length` answer what is in force, given or by default.
-  - `read_identifier` answers the identifier, `read_str` the text as given and `read_value` what
+  - `read` answers the identifier, `read_str` the text as given and `read_value` what
     an `IdentifierValue` given at the read makes of the text, its range and the identifier;
-    `try_read_identifier`, `try_read_str` and `try_read_value` answer `None` in place of a refusal,
+    `try_read`, `try_read_str` and `try_read_value` answer `None` in place of a refusal,
     and `is_valid` a `bool`. Each takes a whole text or the range `pos` and `endpos` of one, as
     `re.Pattern.match` does. A value function that answers `None` is a `TypeError`.
   - `write_str` answers a text that `read_str` reads, as it is given, and refuses one it would

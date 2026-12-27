@@ -27,7 +27,7 @@ NFD_FORMAT = IdentifierFormat(profile=IdentifierProfile(normalization="NFD"))
 
 def _refusal(text: str) -> IdentifierParserError:
     try:
-        NFD_FORMAT.read_identifier(text)
+        NFD_FORMAT.read(text)
     except IdentifierParserError as error:
         return error
     raise AssertionError("no refusal")
@@ -225,7 +225,7 @@ def test_every_refusal_of_every_form_holds_nothing_of_the_text(form: str, text: 
     profile = IdentifierProfile(normalization=form)  # type: ignore[arg-type]
     fmt = IdentifierFormat(profile=profile)
     with pytest.raises(IdentifierSyntaxError) as raised:
-        fmt.read_identifier(text)
+        fmt.read(text)
     refusal = refusal_of(fmt, text)
     assert isinstance(refusal, IdentifierSyntaxError)
     assert (refusal.rule, refusal.index) == (raised.value.rule, raised.value.index)

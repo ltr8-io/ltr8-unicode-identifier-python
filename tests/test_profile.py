@@ -231,8 +231,8 @@ def test_a_str_subclass_is_taken_as_the_str_it_holds() -> None:
     assert IdentifierProfile(medial=Liar("-")) == IdentifierProfile(medial="-")
     liar = Liar("NFC")
     assert IdentifierProfile(normalization=liar) == IdentifierProfile()  # type: ignore[arg-type]
-    assert IdentifierFormat(profile=profile).read_identifier(Liar("a-b")) == "a-b"
-    assert type(IdentifierFormat(profile=profile).read_identifier(Liar("ab"))) is str
+    assert IdentifierFormat(profile=profile).read(Liar("a-b")) == "a-b"
+    assert type(IdentifierFormat(profile=profile).read(Liar("ab"))) is str
 
 
 def test_an_option_given_as_an_int_subclass_is_held_as_the_int() -> None:

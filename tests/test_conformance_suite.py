@@ -255,13 +255,13 @@ def _ask(
     """What each read answers of the range, set against what the case states."""
     failures: list[str] = []
     read = wanted[0] == "read"
-    got = _answer(lambda: fmt.read_identifier(larger, start, end))
+    got = _answer(lambda: fmt.read(larger, start, end))
     if got != wanted:
-        failures.append(f"read_identifier: {got}, and not {wanted}")
-    tried = _answer(lambda: fmt.try_read_identifier(larger, start, end))
+        failures.append(f"read: {got}, and not {wanted}")
+    tried = _answer(lambda: fmt.try_read(larger, start, end))
     should = wanted if read else ("none",)
     if tried != should:
-        failures.append(f"try_read_identifier: {tried}, and not {should}")
+        failures.append(f"try_read: {tried}, and not {should}")
     valid = _answer(lambda: fmt.is_valid(larger, start, end))
     if valid != (("valid",) if read else ("invalid",)):
         failures.append(f"is_valid: {valid}")
@@ -301,7 +301,7 @@ def _write(fmt: IdentifierFormat, text: str, wanted: tuple[object, ...]) -> list
         failures.append(f"is_writable_str: {writable}")
     if read and written == ("read", text):
         # What is written reads back to the same identifier.
-        again = _answer(lambda: fmt.read_identifier(fmt.write_str(text)))
+        again = _answer(lambda: fmt.read(fmt.write_str(text)))
         if again != wanted:
             failures.append(f"write_str: read again {again}, and not {wanted}")
     return failures
@@ -501,7 +501,7 @@ def _held_to_the_limit(limit: str, cases: list[Case], figure: int) -> None:
             case.outcome.index,
         ), case.id
         with pytest.raises(IdentifierLimitError):
-            fmt.read_identifier(case.text)
+            fmt.read(case.text)
         with pytest.raises(IdentifierLimitError):
             fmt.write_str(case.text)
 
@@ -627,7 +627,7 @@ def test_finds_a_wrong_reason_and_a_wrong_index_of_each_reason() -> None:
                 replace(case, outcome=replace(case.outcome, index=index + 1)),
                 *([replace(case, outcome=replace(case.outcome, index=index - 1))] if index else []),
             ):
-                _fails(case, wrong, "read_identifier", "read_str")
+                _fails(case, wrong, "read", "read_str")
 
 
 def test_finds_a_refusal_that_is_a_read_and_a_read_that_is_a_refusal() -> None:
@@ -635,13 +635,13 @@ def test_finds_a_refusal_that_is_a_read_and_a_read_that_is_a_refusal() -> None:
         _fails(
             case,
             replace(case, outcome=Accepted("x", None)),
-            "read_identifier",
-            "try_read_identifier",
+            "read",
+            "try_read",
             "is_valid",
         )
     for case in _first_and_last(lambda case: isinstance(case.outcome, Accepted)):
         wrong = replace(case, outcome=Refused("EMPTY", 0))
-        _fails(case, wrong, "read_identifier", "try_read_identifier", "is_valid", "read_str")
+        _fails(case, wrong, "read", "try_read", "is_valid", "read_str")
 
 
 def test_finds_a_wrong_value_read() -> None:
@@ -652,8 +652,8 @@ def test_finds_a_wrong_value_read() -> None:
             _fails(
                 case,
                 replace(case, outcome=Accepted(changed, None)),
-                "read_identifier",
-                "try_read_identifier",
+                "read",
+                "try_read",
             )
 
 
@@ -661,8 +661,8 @@ def test_finds_a_wrong_constraint_and_a_wrong_length() -> None:
     for case in _first_and_last(lambda case: isinstance(case.outcome, Broken)):
         assert isinstance(case.outcome, Broken)
         other = "min_length" if case.outcome.constraint == "max_length" else "max_length"
-        _fails(case, replace(case, outcome=Broken(other)), "read_identifier", "read_str")
-        _fails(case, replace(case, outcome=Accepted("a", None)), "read_identifier", "is_valid")
+        _fails(case, replace(case, outcome=Broken(other)), "read", "read_str")
+        _fails(case, replace(case, outcome=Accepted("a", None)), "read", "is_valid")
 
 
 def _limits() -> Callable[[Case], bool]:
@@ -683,7 +683,7 @@ def test_finds_a_wrong_limit_a_wrong_figure_and_a_wrong_index_of_it() -> None:
             replace(case, outcome=Broken("max_length")),
             replace(case, outcome=Accepted("a", None)),
         ):
-            _fails(case, wrong, "read_identifier", "read_str")
+            _fails(case, wrong, "read", "read_str")
     # A syntax refusal stated as the limit, and so a constraint, is found.
     for case in _first_and_last(
         lambda c: isinstance(c.outcome, Refused) and c.outcome.reason == "NOT_START_CHARACTER"
@@ -692,13 +692,13 @@ def test_finds_a_wrong_limit_a_wrong_figure_and_a_wrong_index_of_it() -> None:
         _fails(
             case,
             replace(case, outcome=replace(case.outcome, reason="INPUT_LENGTH")),
-            "read_identifier",
+            "read",
         )
     for case in _first_and_last(lambda c: isinstance(c.outcome, Broken)):
         _fails(
             case,
             replace(case, outcome=Refused("INPUT_LENGTH", 8192)),
-            "read_identifier",
+            "read",
             "read_str",
         )
 
