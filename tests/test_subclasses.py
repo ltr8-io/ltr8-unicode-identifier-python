@@ -7,7 +7,7 @@ an object that is no ``str`` can answer through its ``__class__``. Each subclass
 method of its own that is called, its attributes among them.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from functools import partial
 from typing import Any
 
@@ -330,6 +330,13 @@ def _posing_as(cls: type) -> Any:
     return made
 
 
+class _Iterating(tuple[str, ...]):
+    """A tuple whose ``__iter__`` answers names it does not hold."""
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(("other", "names"))
+
+
 def _one_of_each() -> list[object]:
     scope = Unicode.latest().confusable_scope()
     assert scope.add("paypal") is None
@@ -365,6 +372,9 @@ def test_an_object_posing_as_an_argument_is_refused_by_its_type() -> None:
         Unicode.latest().first_collision(_posing_as(str))
     with pytest.raises(TypeError, match=r"^the names must be a tuple of str$"):
         _scope("17.0", _posing_as(tuple))
+    # A tuple of a subclass is read as the tuple it holds, and not as its ``__iter__`` says.
+    scope = _scope("17.0", _Iterating(("paypal",)))
+    assert len(scope) == 1 and scope.look_alike("paypa\u04cf") == "paypal"
     with pytest.raises(TypeError, match=r"^a ConfusableScope is made by"):
         ConfusableScope(_MAKE, _posing_as(Unicode))
     with pytest.raises(TypeError, match=r"^a Unicode is made by"):

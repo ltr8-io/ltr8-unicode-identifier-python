@@ -263,7 +263,7 @@ def _scope(version: UnicodeVersion, names: tuple[str, ...]) -> ConfusableScope:
     if not issubclass(type(names), tuple):
         raise TypeError("the names must be a tuple of str")
     scope = Unicode.of(version).confusable_scope()
-    for name in names:
+    for name in tuple.__iter__(names):
         scope.add(name)
     return scope
 
