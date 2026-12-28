@@ -1,7 +1,7 @@
 # ltr8-unicode-identifier — UAX #31, UAX #15 and UTS #39
 
-A Python library, `ltr8.unicode_identifier`. It depends on nothing. Every module but `__init__.py`
-is private:
+A Python library, `ltr8.unicode_identifier`. It depends on `ltr8-unicode-units` alone
+(Conventions). Every module but `__init__.py` is private:
 
 | File | What it holds |
 |---|---|
@@ -203,6 +203,12 @@ Each is easy to break silently; the test that holds it is named.
   `MARKS_IN_A_ROW` when written, the owner's choice of 2026-12-16 (the hub's `docs/answers.md`,
   Marks in a row). The one write is the bare `write`, of no range, and its check `is_writable`
   takes the range `is_valid` takes. `test_what_a_format_reads_it_writes_and_reads_again`.
+- **The cases of version 3 of the case format that the runner cannot read yet are held by the
+  port's own tests**, until the runner reads that version: the identifier read, written as itself
+  or refused for a run its form lengthened past 30, and a value refused for a length, written
+  again. `test_the_identifier_read_is_written_as_itself_or_refused_for_the_run_a_form_lengthened`,
+  `test_a_value_refused_for_a_length_is_refused_so_when_written_again`,
+  `test_a_value_of_no_identifier_is_not_written_again`.
 - **The suite is asked through the format's public surface**: every read, quiet and loud, of the
   range of a larger text, the write, and `STANDARD` where a case has no option.
   `test_conformance_suite.py`.

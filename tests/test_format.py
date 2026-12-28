@@ -24,6 +24,7 @@ from ltr8.unicode_identifier import (
     IdentifierParserError,
     IdentifierProfile,
     IdentifierSyntaxError,
+    Normalization,
 )
 from tests import LONE
 
@@ -351,6 +352,99 @@ def test_what_a_format_reads_it_writes_and_reads_again() -> None:
             fmt.write(value)
         assert caught.value.args == ("MARKS_IN_A_ROW", 30, 1)
         assert not fmt.is_writable(value) and not fmt.is_writable("$" + value, 1)
+
+
+# Cases of the hub's suite at version 3 of the case format, which the runner reads only once it
+# reads that version: a text, the form, the length of its identifier, and the index at which the
+# identifier is refused as ``MARKS_IN_A_ROW`` when written, or None where it is written as itself.
+# The comment names the case of the text and the case of its identifier.
+_WRITTEN_AGAIN = [
+    # choice-marks-in-a-row.as-written.3, and .identifier-read.choice-marks-in-a-row.1
+    ("q" + "\u0344" * 16, "NFC", 33, 1),
+    # .three-marks.1, and identifiers-written.choice-marks-in-a-row.13: 30 marks
+    ("\u0c95" + "\u0ccb" * 10, "NFD", 31, None),
+    # .three-marks.2, and .identifier-read.choice-marks-in-a-row.3: 31 marks
+    ("\u0c95" + "\u0ccb" * 10 + "\u0301", "NFD", 32, 1),
+    # .three-marks.10, and identifiers-written.choice-marks-in-a-row.16
+    ("\u0f40" + "\u0f79" * 10, "NFKC", 31, None),
+    # .three-marks.12, and .identifier-read.choice-marks-in-a-row.10
+    ("\u0f40" + "\u0f79" * 11, "NFKC", 34, 1),
+    # .letter-after.1, and identifiers-written.choice-marks-in-a-row.23: a form that begins with
+    # a mark, after the run
+    ("\u0e01" + "\u0e48" * 29 + "\u0e33", "NFKC", 32, None),
+    # .letter-after.2, and .identifier-read.choice-marks-in-a-row.23
+    ("\u0e01" + "\u0e48" * 30 + "\u0e33", "NFKC", 33, 1),
+]
+
+
+@pytest.mark.parametrize(("text", "form", "size", "refused_at"), _WRITTEN_AGAIN)
+def test_the_identifier_read_is_written_as_itself_or_refused_for_the_run_a_form_lengthened(
+    text: str, form: Normalization, size: int, refused_at: int | None
+) -> None:
+    fmt = IdentifierFormat(profile=IdentifierProfile(normalization=form))
+    identifier = fmt.read(text)
+    assert len(identifier) == size
+    assert fmt.write(text) == text
+    if refused_at is None:
+        assert fmt.read(identifier) == identifier
+        assert fmt.write(identifier) == identifier and fmt.is_writable(identifier)
+        return
+    for refuse in (fmt.read, fmt.write):
+        with pytest.raises(IdentifierLimitError) as caught:
+            refuse(identifier)
+        assert caught.value.args == ("MARKS_IN_A_ROW", 30, refused_at)
+    assert not fmt.is_writable(identifier)
+
+
+# Cases of version 3 refused for a length whose value a read gives with the lengths left out and a
+# ``max_length`` of 2,048: written again under all the case's options, the value is refused for the
+# case's constraint with the case's count (the hub's cases README, A value written again).
+_LENGTH_AGAIN = [
+    # choice-lengths.the-value-grown.1
+    ("\u00e9", {"normalization": "NFD"}, {"max_length": 1}, "MAX_LENGTH", 1, 2),
+    # choice-lengths.the-value-emptied.3
+    ("a\u00ad", {"normalization": "NFKC_CASEFOLD"}, {"min_length": 2}, "MIN_LENGTH", 2, 1),
+    # choice-lengths.the-value-small.2
+    ("e\u0301", {}, {"min_length": 2}, "MIN_LENGTH", 2, 1),
+    # choice-lengths.one-of-4.4
+    ("\U00020000" * 4, {}, {"min_length": 5}, "MIN_LENGTH", 5, 4),
+    # sampled.text.13
+    ("\u3042\u3099a\u3042\u3099Z", {"normalization": "NFD"}, {"max_length": 5}, "MAX_LENGTH", 5, 6),
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "profile", "lengths", "constraint", "bound", "count"), _LENGTH_AGAIN
+)
+def test_a_value_refused_for_a_length_is_refused_so_when_written_again(
+    text: str,
+    profile: dict[str, Any],
+    lengths: dict[str, Any],
+    constraint: str,
+    bound: int,
+    count: int,
+) -> None:
+    fmt = IdentifierFormat(profile=IdentifierProfile(**profile), **lengths)
+    value = IdentifierFormat(profile=IdentifierProfile(**profile), max_length=2048).read(text)
+    for refuse in (fmt.read, fmt.write):
+        for given in (text, value):
+            with pytest.raises(IdentifierConstraintError) as caught:
+                refuse(given)
+            assert caught.value.args == (constraint, bound, count)
+    assert not fmt.is_writable(value)
+
+
+def test_a_value_of_no_identifier_is_not_written_again() -> None:
+    # choice-lengths.the-value-grown.4: the form of U+FDFA holds spaces, so the read again refuses
+    # the text, no read gives a value, and nothing is written again.
+    fmt = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC"), max_length=17)
+    with pytest.raises(IdentifierConstraintError) as caught:
+        fmt.write("\ufdfa")
+    assert caught.value.args == ("MAX_LENGTH", 17, 18)
+    again = IdentifierFormat(profile=IdentifierProfile(normalization="NFKC"), max_length=2048)
+    with pytest.raises(IdentifierSyntaxError) as refused:
+        again.read("\ufdfa")
+    assert refused.value.args == ("NOT_IDENTIFIER_CHARACTER", 0)
 
 
 def test_a_format_equals_another_by_its_options_and_its_refusals() -> None:
