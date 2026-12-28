@@ -1,6 +1,8 @@
 """The public surface: the names a caller imports, and what each says of itself."""
 
+import copy
 import inspect
+import pickle
 import typing
 from pathlib import Path
 
@@ -73,6 +75,48 @@ def test_a_name_is_shown_by_the_name_a_caller_imports_it_by(name: str) -> None:
     member = getattr(library, name)
     if inspect.isclass(member) or inspect.isfunction(member):
         assert member.__module__ == "ltr8.unicode_identifier", name
+
+
+def _public_classes() -> list[type]:
+    """Every class of the surface, and every class nested in one as a public attribute."""
+    found: list[type] = []
+    waiting = [getattr(library, name) for name in sorted(SURFACE)]
+    while waiting:
+        member = waiting.pop()
+        if not inspect.isclass(member) or member in found:
+            continue
+        found.append(member)
+        waiting += [
+            value
+            for attribute, value in vars(member).items()
+            if not attribute.startswith("_") and inspect.isclass(value)
+        ]
+    return found
+
+
+def test_every_public_class_names_the_package_and_is_found_by_its_name() -> None:
+    classes = _public_classes()
+    nested = [cls for cls in classes if "." in cls.__qualname__]
+    assert {cls.__qualname__ for cls in nested} >= {
+        "IdentifierFormat.ReadRefusal",
+        "IdentifierFormat.WriteRefusal",
+    }
+    for cls in classes:
+        assert cls.__module__ == "ltr8.unicode_identifier", cls.__qualname__
+        # The pair finds the class, so that a pickle by reference and a copy give it back.
+        found: object = library
+        for part in cls.__qualname__.split("."):
+            found = getattr(found, part)
+        assert found is cls, cls.__qualname__
+        assert pickle.loads(pickle.dumps(cls)) is cls
+        assert copy.copy(cls) is cls and copy.deepcopy(cls) is cls
+    signature = str(inspect.signature(library.IdentifierFormat))
+    assert "_format" not in signature
+    assert "read_refusal: ltr8.unicode_identifier.IdentifierFormat.ReadRefusal | None" in signature
+    for protocol in (library.IdentifierFormat.ReadRefusal, library.IdentifierFormat.WriteRefusal):
+        typing.get_type_hints(protocol)
+        for method in ("syntax", "length", "limit"):
+            assert "return" in typing.get_type_hints(getattr(protocol, method))
 
 
 def _callables() -> list[tuple[str, object]]:

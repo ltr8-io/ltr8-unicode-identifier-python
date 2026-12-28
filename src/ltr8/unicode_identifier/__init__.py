@@ -104,6 +104,9 @@ for _public in (
     ConfusableScope,
     IdentifierConstraintError,
     IdentifierFormat,
+    # Nested, and found by the package and ``__qualname__``: ``IdentifierFormat.ReadRefusal``.
+    IdentifierFormat.ReadRefusal,
+    IdentifierFormat.WriteRefusal,
     IdentifierLimitError,
     IdentifierParserError,
     IdentifierProfile,

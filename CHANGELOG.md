@@ -40,7 +40,9 @@ in every port; its patch is this port's own.
     `None` for both where it did not. `IdentifierFormat.WriteRefusal` has the same three, handed
     the caller's own text, and `length` no text. `DEFAULT_READ_REFUSAL` and
     `DEFAULT_WRITE_REFUSAL` answer the library's errors. A refusal of the caller's is part of the
-    format's equality.
+    format's equality. The two protocols are shown and pickled by the package's name,
+    `ltr8.unicode_identifier.IdentifierFormat.ReadRefusal`, as `inspect.signature` of the format
+    shows them.
   - The quiet reads, `is_valid` and `is_writable` raise no exception in the library's frames
     and call no refusal.
 - **Added: `IdentifierConstraintError.count`**, the code points of the value held to the bound: of
