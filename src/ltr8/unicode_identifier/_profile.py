@@ -104,7 +104,7 @@ class Violation:
         return self.rule, self.index, self.code_point
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, Violation):
+        if type(other) is not Violation:
             return NotImplemented
         return self._fields() == other._fields()
 
@@ -175,8 +175,8 @@ class IncoherentProfileError(ValueError):
     violations: tuple[Violation, ...]
 
     def __init__(self, violations: tuple[Violation, ...]) -> None:
-        if not isinstance(violations, tuple) or not all(
-            isinstance(found, Violation) for found in violations
+        if not issubclass(type(violations), tuple) or not all(
+            type(found) is Violation for found in tuple.__iter__(violations)
         ):
             raise TypeError("the violations must be a tuple of Violation")
         if not violations:
@@ -514,7 +514,7 @@ class IdentifierProfile:
         )
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, IdentifierProfile):
+        if type(other) is not IdentifierProfile:
             return NotImplemented
         return self._key() == other._key()
 

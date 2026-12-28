@@ -167,7 +167,7 @@ class Collision:
         return made
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, Collision):
+        if type(other) is not Collision:
             return NotImplemented
         return (self.first, self.second) == (other.first, other.second)
 
@@ -211,7 +211,7 @@ class ConfusableScope:
         _no_subclass(cls)
 
     def __new__(cls, *args: object, **kwargs: object) -> Self:
-        made_by_unicode = len(args) == 2 and args[0] is _MAKE and isinstance(args[1], Unicode)
+        made_by_unicode = len(args) == 2 and args[0] is _MAKE and type(args[1]) is Unicode
         if not made_by_unicode or kwargs:
             raise TypeError("a ConfusableScope is made by Unicode.confusable_scope()")
         made = super().__new__(cls)
@@ -260,7 +260,7 @@ class ConfusableScope:
 
 def _scope(version: UnicodeVersion, names: tuple[str, ...]) -> ConfusableScope:
     """A scope made again by adding the names it kept, as they were added."""
-    if not isinstance(names, tuple):
+    if not issubclass(type(names), tuple):
         raise TypeError("the names must be a tuple of str")
     scope = Unicode.of(version).confusable_scope()
     for name in names:
@@ -288,7 +288,7 @@ class Unicode:
         _no_subclass(cls)
 
     def __new__(cls, *args: object, **kwargs: object) -> Self:
-        if not (len(args) == 1 and not kwargs and isinstance(args[0], _Version)):
+        if not (len(args) == 1 and not kwargs and type(args[0]) is _Version):
             raise TypeError("a Unicode is made by Unicode.of, runtime or latest")
         made = super().__new__(cls)
         object.__setattr__(made, "_version", args[0].version)
@@ -382,7 +382,7 @@ class Unicode:
             TypeError: if the list is a ``str``, which is no list of names, or holds something
                 that is no ``str``.
         """
-        if isinstance(names, str):
+        if issubclass(type(names), str):
             raise TypeError("the names must be an iterable of str, and not one str")
         scope = ConfusableScope(_MAKE, self)
         for name in names:
@@ -572,7 +572,7 @@ class Unicode:
         return True
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, Unicode):
+        if type(other) is not Unicode:
             return NotImplemented
         return self._version == other._version
 

@@ -302,8 +302,8 @@ class IdentifierFormat:
     def write(self, text: str, /) -> str:
         """
         The text as it is given, a plain ``str``, where ``read_str`` reads it, and so where
-        ``read`` reads it to the identifier of the text it gives back. It takes no range, as the
-        Java's and the TypeScript's take none: a caller slices the text first.
+        ``read`` reads it to the identifier of the text it gives back. It takes no range, by the
+        family's rules of a format: a caller slices the text first.
 
         Raises:
             Exception: what the format's ``write_refusal`` answers where the read would refuse the
@@ -326,8 +326,8 @@ class IdentifierFormat:
     def is_writable(self, text: str, /, pos: int = 0, endpos: int = _END) -> bool:
         """
         Whether ``write`` would write the text, or the range of it that ``pos`` and ``endpos``
-        give, as the Java's and the TypeScript's check takes one: what ``is_valid`` answers, and,
-        as it, raising nothing and calling no refusal.
+        give, by the family's rules of a format: what ``is_valid`` answers, and, as it, raising
+        nothing and calling no refusal.
         """
         return self.is_valid(text, pos, endpos)
 
@@ -366,7 +366,7 @@ class IdentifierFormat:
         return (self._profile, self._min, self._max, self._read_refusal, self._write_refusal)
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, IdentifierFormat):
+        if type(other) is not IdentifierFormat:
             return NotImplemented
         return self._key() == other._key()
 

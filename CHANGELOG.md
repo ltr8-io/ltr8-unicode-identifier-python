@@ -54,6 +54,11 @@ in every port; its patch is this port's own.
   given as an option is made the plain `str` it holds by `str.__str__` before it is judged. A type
   is asked of `type()` and not of `isinstance`, so an object that is no `str` but whose
   `__class__` says it is one is a `TypeError`, as it was in 1.1 by another path.
+- **Changed: an object posing as a `Violation`, an `IdentifierProfile`, a `Collision` or a
+  `Unicode`**, one whose `__class__` says it is one, compares unequal to it, where in 1.1 `==` and
+  `!=` raised `AttributeError`; so does one posing as an `IdentifierFormat`. An object posing as an
+  `int` for a length, `pos` or `endpos` is a `TypeError` with the library's message, and one posing
+  as a tuple of `Violation` is refused by `IncoherentProfileError`, which in 1.1 took it.
 - **Changed: the hub's suite is read at commit `2468269`**, in place of `9e02ea5`; only the hub's
   documents changed between them.
 

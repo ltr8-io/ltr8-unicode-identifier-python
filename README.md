@@ -523,8 +523,8 @@ says how.
 
 ## Origin
 
-Written from the hub's documents, its data and its stated cases, as the first implementation of
-this library in Python. No other port was read before its answers passed the suite.
+Written from the hub's documents, its data and its stated cases, and from UAX #31, UAX #15 and
+UTS #39, as the first implementation of this library in Python.
 
 ## Licence
 
