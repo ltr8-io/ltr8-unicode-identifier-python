@@ -1,7 +1,8 @@
 """
 What a caller's text and index are taken as. A ``str`` subclass may override every method, so a
 text is taken once as the plain ``str`` it holds, by ``str``'s own methods, before any operator
-runs on it.
+runs on it. Its type is asked of ``type``, and not of ``isinstance``, which asks an object's
+``__class__`` where its type is no ``str``, and which that object may answer as it likes.
 """
 
 
@@ -9,11 +10,11 @@ def plain(text: object) -> str:
     """The caller's text as a plain ``str``, which is the same object where it is one already."""
     if type(text) is str:
         return text
-    if not isinstance(text, str):
+    if not issubclass(type(text), str):
         raise TypeError(f"the text must be a str, not {type(text).__name__}")
-    # A full slice of a subclass is a copy that is a plain ``str``, made by no method of the
-    # subclass's.
-    return str.__getitem__(text, slice(None))
+    # ``str.__str__`` of a subclass is a copy that is a plain ``str``, made by no method of the
+    # subclass's: neither its ``__str__``, nor its ``__eq__`` or ``__hash__`` when it is judged.
+    return str.__str__(text)
 
 
 def character(given: object) -> str:

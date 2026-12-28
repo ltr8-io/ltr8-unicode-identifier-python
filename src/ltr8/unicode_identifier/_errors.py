@@ -1,9 +1,9 @@
 """
-The refusals of a parser. A refusal holds nothing of the text: its message, its ``args`` and its
-pickle are made of the rule, an index and the bound, and a constructor judges each, so a pickle that
-was tampered with is refused as a call of the constructor would be. A refusal is of one of three
-kinds, none a kind of another: syntax, a constraint that an option moves, and a limit that none
-does.
+The refusals of a format, of a read and of a write. A refusal holds nothing of the text: its
+message, its ``args`` and its pickle are made of the rule, an index and the bound, and a constructor
+judges each, so a pickle that was tampered with is refused as a call of the constructor would be. A
+refusal is of one of three kinds, none a kind of another: syntax, a constraint that an option
+moves, and a limit that none does.
 """
 
 from typing import Any, get_args
@@ -11,8 +11,8 @@ from typing import Any, get_args
 from ._text import plain, position
 from ._types import Constraint, Limit, Rule
 
-# The rules that a parser gives. NOT_NORMALIZED cannot arise: the value of a text is in the form.
-_PARSER_RULES: tuple[Rule, ...] = (
+# The rules that a format gives. NOT_NORMALIZED cannot arise: the value of a text is in the form.
+_FORMAT_RULES: tuple[Rule, ...] = (
     "EMPTY",
     "NOT_START_CHARACTER",
     "JOINER_OUT_OF_CONTEXT",
@@ -44,7 +44,7 @@ def message_of(rule: Rule, index: int | None) -> str:
 
 
 def check_rule(given: object, allowed: tuple[Rule, ...]) -> Rule:
-    if not isinstance(given, str):
+    if not issubclass(type(given), str):
         raise TypeError(f"the rule must be a str, not {type(given).__name__}")
     name = plain(given)
     for rule in allowed:
@@ -55,15 +55,16 @@ def check_rule(given: object, allowed: tuple[Rule, ...]) -> Rule:
 
 class IdentifierParserError(ValueError):
     """
-    Raised by every read of a parser that refuses a text. It is an ``IdentifierSyntaxError``, an
-    ``IdentifierConstraintError`` or an ``IdentifierLimitError``, none a kind of another. A later
-    version may add a kind, so a caller keeps a default arm.
+    Raised by every read and write of a format that refuses a text, by the library's own refusals;
+    the name is kept from 1.1. It is an ``IdentifierSyntaxError``, an ``IdentifierConstraintError``
+    or an ``IdentifierLimitError``, none a kind of another. A later version may add a kind, so a
+    caller keeps a default arm.
     """
 
 
 class IdentifierSyntaxError(IdentifierParserError):
     """
-    Raised when a text is no identifier of the parser's profile.
+    Raised when a text is no identifier of the format's profile.
 
     A refusal holds nothing of the text: ``str(error)`` is for reading and may be logged whatever
     the text, since it holds an index and words of the library's and no character; no attribute
@@ -88,7 +89,7 @@ class IdentifierSyntaxError(IdentifierParserError):
     index: int
 
     def __init__(self, rule: Rule, index: int) -> None:
-        checked = check_rule(rule, _PARSER_RULES)
+        checked = check_rule(rule, _FORMAT_RULES)
         at = position(index, "index")
         if at < 0:
             raise ValueError("the index is below 0")
@@ -109,8 +110,8 @@ class IdentifierSyntaxError(IdentifierParserError):
 
 class IdentifierConstraintError(IdentifierParserError):
     """
-    Raised when the value that a parser's form makes of a text is shorter than the ``min_length`` of
-    the parser or longer than its ``max_length``, in code points. It says that the parser declines
+    Raised when the value that a format's form makes of a text is shorter than the ``min_length`` of
+    the format or longer than its ``max_length``, in code points. It says that the format declines
     the length, and nothing of what the text holds. It holds nothing of the text, as an
     ``IdentifierSyntaxError`` does not.
 
@@ -119,13 +120,17 @@ class IdentifierConstraintError(IdentifierParserError):
             also the default maximum, where none is set.
         bound: The figure the value's length was held to: the value of that option, which is the
             default where none was set. It is the bound and nothing of the text.
+        count: The code points of the value that was held to the bound: of the value the form
+            made of the range read, or of the text to write. ``None`` where the error was made
+            with none. It is a count and nothing of the text.
     """
 
     constraint: Constraint
     bound: int
+    count: int | None
 
-    def __init__(self, constraint: Constraint, bound: int) -> None:
-        if not isinstance(constraint, str):
+    def __init__(self, constraint: Constraint, bound: int, count: int | None = None) -> None:
+        if not issubclass(type(constraint), str):
             raise TypeError(f"the constraint must be a str, not {type(constraint).__name__}")
         name = plain(constraint)
         known = [c for c in _CONSTRAINTS if c == name]
@@ -134,9 +139,13 @@ class IdentifierConstraintError(IdentifierParserError):
         held = position(bound, "bound")
         if held < 0:
             raise ValueError("the bound is below 0")
-        super().__init__(known[0], held)
+        counted = None if count is None else position(count, "count")
+        if counted is not None and counted < 0:
+            raise ValueError("the count is below 0")
+        super().__init__(known[0], held, counted)
         self.constraint = known[0]
         self.bound = held
+        self.count = counted
 
     def __reduce__(self) -> tuple[Any, ...]:
         return type(self), self.args
@@ -181,7 +190,7 @@ class IdentifierLimitError(IdentifierParserError):
     index: int
 
     def __init__(self, limit: Limit, bound: int, index: int) -> None:
-        if not isinstance(limit, str):
+        if not issubclass(type(limit), str):
             raise TypeError(f"the limit must be a str, not {type(limit).__name__}")
         name = plain(limit)
         known = [candidate for candidate in _LIMITS if candidate == name]

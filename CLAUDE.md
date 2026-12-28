@@ -1,12 +1,13 @@
 # ltr8-unicode-identifier — UAX #31, UAX #15 and UTS #39
 
-A Python library, `ltr8.unicode_identifier`. It depends on nothing. Every module but `__init__.py`
-is private:
+A Python library, `ltr8.unicode_identifier`. It depends on `ltr8-unicode-units` alone
+(Conventions). Every module but `__init__.py` is private:
 
 | File | What it holds |
 |---|---|
 | `_profile.py` | `IdentifierProfile`, `Violation`, `IncoherentProfileError`, and the judgement of a text by a profile |
-| `_parser.py` | `IdentifierParser`: the order a read judges in, the range `pos` and `endpos` give, the refusal |
+| `_read.py` | The read: the order it judges in, the range `pos` and `endpos` give, and the fault it answers, which holds no text |
+| `_format.py` | `IdentifierFormat`, `IdentifierValue`: the options, the reads and the write, the caller's refusals and the library's own |
 | `_written.py` | Where, in a text the form changed, the character written starts whose form holds the one refused: the Java's `WrittenIndex`, bisected, SHRINK 4 |
 | `_errors.py` | `IdentifierSyntaxError`, `IdentifierConstraintError` and `IdentifierLimitError`, whose messages hold numbers and words of the library's alone |
 | `_unicode.py` | `Unicode`, `ConfusableScope`, `Collision`: UTS #39's skeletons, confusables, scripts and restriction levels, of a version |
@@ -107,7 +108,7 @@ No version is set, in any file, before the owner has agreed.
 - No literal control character, and no non-ASCII character in a test: write `é`.
 - No `from __future__ import annotations`: the hints are read at run time.
 - One runtime dependency, `ltr8-unicode-units` 1.0 and below 2, of the ltr8 family, which counts a
-  parser's length in code points. Only `_parser.py` imports it, and nothing else outside the
+  format's length in code points. Only `_read.py` imports it, and nothing else outside the
   standard library is imported (`test_costs.py`). The dev group installs it too, since the tests
   run from `src/`, and `scripts/smoke.sh` checks that the wheel brings itself and it alone.
 - A class that the library makes raises a `TypeError` for any arguments, and so does its
@@ -124,6 +125,11 @@ Each is easy to break silently; the test that holds it is named.
 
 - **The suite is run for every case and every entry point**, with the range of a larger text, and
   a planted wrong answer in any family fails it. `test_conformance_suite.py`.
+- **The runner compares the count and the bound of every length refusal exactly**, of a read and
+  of a write: the code points of the value the case's form makes of its text (`count_of`), which
+  the suite states only from version 3 of the case format. A count one more or one less, of a read
+  or of a write, fails it.
+  `test_finds_a_count_one_more_or_one_less_of_a_read_and_of_a_write`.
 - **A refusal holds nothing of the text**: not its message, `args`, attributes, `__context__`,
   `__cause__` nor pickle, and no character of it written, escaped or named by its code point.
   `test_a_refusal_holds_nothing_of_the_text`,
@@ -157,7 +163,7 @@ Each is easy to break silently; the test that holds it is named.
   passed. The count is of the text as it is written, under every form: a mark is `Mn`, `Mc` or `Me`
   by the host, or U+FF9E or U+FF9F; a default ignorable that is no mark neither counts nor ends a
   run. The order is the ceiling, a lone surrogate, the marks, the form, `min_length` and then
-  `max_length` on the value, and the profile (`_long_run` in `_parser.py`;
+  `max_length` on the value, and the profile (`_long_run` in `_read.py`;
   `test_more_than_30_marks_in_a_row_is_a_limit_at_the_first_of_the_run`,
   `test_a_mark_is_a_character_of_category_mn_mc_or_me_and_u_ff9e_and_u_ff9f`,
   `test_a_default_ignorable_that_is_no_mark_neither_counts_nor_ends_a_run`,
@@ -165,21 +171,47 @@ Each is easy to break silently; the test that holds it is named.
   `test_marks_in_a_row_follow_the_ceiling_and_a_lone_surrogate_and_precede_the_rest`,
   `test_marks_in_a_row_are_counted_in_the_range_and_the_index_is_into_the_whole_text`,
   `test_each_case_of_marks_in_a_row_is_refused_as_the_limit_with_its_figure_and_index`). It bounds
-  the host's sort to 63 non-starters, so a parser is linear on every host.
+  the host's sort to 63 non-starters, so a format is linear on every host.
 - **The default length is 256 and the upper bound 2,048.**
   `test_the_default_length_is_256_and_the_upper_bound_is_2048`.
 - **A lone surrogate is refused before the form is applied**, and before the value's length, since
   it has no value. `test_a_lone_surrogate_is_refused_before_the_form_is_applied`,
   `test_a_lone_surrogate_is_refused_before_the_length_of_the_value`.
-- **A subclass of `str` is read as the `str` it holds**, and so is an `int` option.
+- **A subclass of `str` is read as the `str` it holds**, and so is an `int` option. No method of a
+  subclass is called by a read, a write or a check; a type is asked of `type()`, not of
+  `isinstance`, which an object's `__class__` can answer; a named option is made a plain `str` by
+  `str.__str__` before it is judged, so no `__eq__`, `__hash__` or `__str__` of it is called.
   `test_a_str_subclass_is_taken_as_the_str_it_holds`,
-  `test_an_option_given_as_an_int_subclass_is_held_as_the_int`.
-- **Equal options are one parser**: one `hash`, `repr` and pickle, and a length at its default is a
-  length not set. `test_a_parser_is_one_by_its_options_and_pickles_and_copies_by_them`.
+  `test_an_option_given_as_an_int_subclass_is_held_as_the_int`, `tests/test_subclasses.py`.
+- **Equal options and the same refusals are one format**: one `hash`, `repr` and pickle, and a
+  length at its default is a length not set.
+  `test_a_format_is_one_by_its_options_and_pickles_and_copies_by_them`,
+  `test_a_format_equals_another_by_its_options_and_its_refusals`.
 - **A pickle is judged by the constructor.**
   `test_a_pickle_made_by_hand_is_judged_as_the_constructor_judges`,
-  `test_a_pickle_of_a_parser_made_by_hand_is_judged_by_its_constructor`.
+  `test_a_pickle_of_a_format_made_by_hand_is_judged_by_its_constructor`.
 - **No class of the library is subclassed.** `test_a_profile_cannot_be_changed_or_subclassed`.
+- **A refusal of the caller's is handed the very text and its range**, the format and why, and a
+  read's `syntax` the value the form made and the index in it, or `None` for both; a write's
+  `length` is handed no text. The exception it answers is raised outside any `except`.
+  `test_a_read_refusal_is_handed_the_very_text_the_range_the_format_and_why`,
+  `test_a_write_refusal_is_handed_the_text_and_the_length_none`.
+- **A quiet read and a check raise nothing in the library's frames, and call no refusal.**
+  `test_a_quiet_read_and_the_check_call_no_refusal_and_raise_nothing`.
+- **What a format reads it writes as given**, and the identifier read is written as itself, but
+  where a form lengthens a run of marks past the limit: that identifier is refused
+  `MARKS_IN_A_ROW` when written, the owner's choice of 2026-12-16 (the hub's `docs/answers.md`,
+  Marks in a row). The one write is the bare `write`, of no range, and its check `is_writable`
+  takes the range `is_valid` takes. `test_what_a_format_reads_it_writes_and_reads_again`.
+- **The cases of version 3 of the case format that the runner cannot read yet are held by the
+  port's own tests**, until the runner reads that version: the identifier read, written as itself
+  or refused for a run its form lengthened past 30, and a value refused for a length, written
+  again. `test_the_identifier_read_is_written_as_itself_or_refused_for_the_run_a_form_lengthened`,
+  `test_a_value_refused_for_a_length_is_refused_so_when_written_again`,
+  `test_a_value_of_no_identifier_is_not_written_again`.
+- **The suite is asked through the format's public surface**: every read, quiet and loud, of the
+  range of a larger text, the write, and `STANDARD` where a case has no option.
+  `test_conformance_suite.py`.
 - **The tables are what the hub's data makes**, and answer as the files do.
   `test_the_tables_are_current`, `test_identifier_status_is_the_file_of_the_version`,
   `test_a_skeleton_is_what_the_confusables_file_maps`.
@@ -189,7 +221,7 @@ Each is easy to break silently; the test that holds it is named.
   `test_a_joiner_is_permitted_in_the_contexts_of_uts_39`.
 - **The dearest text of each entry point is looked for, and its cost is the README's.** Time is no
   worse than linear and a kept value holds no more than its size.
-  `test_the_dearest_text_of_each_entry_point_costs_what_the_readme_states`,
+  `test_the_dearest_text_of_each_entry_point_holds_what_the_readme_states`,
   `test_a_kept_value_holds_no_more_than_its_size`.
 - **No pattern is possessive**, for CPython 3.11.0 to 3.11.4 mis-compiles one.
   `test_no_pattern_of_the_library_is_a_possessive_one`.

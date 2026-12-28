@@ -189,7 +189,7 @@ class Collision:
 
 def _collision(first: object, second: object) -> Collision:
     for name in (first, second):
-        if not isinstance(name, str):
+        if not issubclass(type(name), str):
             raise TypeError(f"a name must be a str, not {type(name).__name__}")
     return Collision(_MAKE, plain(first), plain(second))
 
@@ -304,7 +304,7 @@ class Unicode:
             TypeError: if the version is no ``str``.
             ValueError: if it is none carried.
         """
-        if not isinstance(version, str):
+        if not issubclass(type(version), str):
             raise TypeError(f"the version must be a str, not {type(version).__name__}")
         name = plain(version)
         for known in UNICODE_VERSIONS:
@@ -610,7 +610,7 @@ def _check_profile(profile: object) -> None:
 
 
 def _check_level(level: object) -> RestrictionLevel:
-    if not isinstance(level, str):
+    if not issubclass(type(level), str):
         raise TypeError(f"the level must be a str, not {type(level).__name__}")
     name = plain(level)
     for known in RESTRICTION_LEVELS:
@@ -624,7 +624,7 @@ def _combinations(given: Iterable[Iterable[str]]) -> list[frozenset[str]]:
     for combination in given:
         names: set[str] = set()
         for name in combination:
-            if not isinstance(name, str):
+            if not issubclass(type(name), str):
                 raise TypeError(f"a script must be a str, not {type(name).__name__}")
             long = script_named(plain(name))
             if long is None:

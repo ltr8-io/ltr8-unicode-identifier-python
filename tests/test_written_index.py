@@ -12,7 +12,7 @@ from typing import NamedTuple, get_args
 import pytest
 
 from ltr8.unicode_identifier import (
-    IdentifierParser,
+    IdentifierFormat,
     IdentifierProfile,
     IdentifierSyntaxError,
     Normalization,
@@ -22,6 +22,7 @@ from ltr8.unicode_identifier import (
 )
 from ltr8.unicode_identifier._forms import apply
 from ltr8.unicode_identifier._written import SHRINK, written_index
+from tests import refusal_of
 
 FORMS: tuple[Normalization, ...] = get_args(Normalization)
 SEED = 0x1DE471F1E5
@@ -73,23 +74,23 @@ REFUSED = [
 ]
 
 
-def _parser(form: Normalization, **options: object) -> IdentifierParser:
+def _format(form: Normalization, **options: object) -> IdentifierFormat:
     profile = IdentifierProfile(normalization=form)
-    return IdentifierParser(profile, **options)  # type: ignore[arg-type]
+    return IdentifierFormat(profile=profile, **options)  # type: ignore[arg-type]
 
 
 def _raised(
-    parser: IdentifierParser, text: str, pos: int = 0, endpos: int = 1 << 30
+    fmt: IdentifierFormat, text: str, pos: int = 0, endpos: int = 1 << 30
 ) -> tuple[Rule, int]:
     with pytest.raises(IdentifierSyntaxError) as raised:
-        parser.parse(text, pos, endpos)
+        fmt.read(text, pos, endpos)
     return raised.value.rule, raised.value.index
 
 
 def _answered(
-    parser: IdentifierParser, text: str, pos: int = 0, endpos: int = 1 << 30
+    fmt: IdentifierFormat, text: str, pos: int = 0, endpos: int = 1 << 30
 ) -> tuple[Rule, int]:
-    refusal = parser.refusal(text, pos, endpos)
+    refusal = refusal_of(fmt, text, pos, endpos)
     assert isinstance(refusal, IdentifierSyntaxError), refusal
     return refusal.rule, refusal.index
 
@@ -129,14 +130,14 @@ def _comes_back(form: Normalization, text: str, index: int, value_index: int) ->
 
 @pytest.mark.parametrize("row", REFUSED, ids=lambda row: f"{row.form}-{row.rule}-{row.where}")
 def test_a_refusal_in_the_form_is_at_the_character_written_that_it_came_from(row: Refused) -> None:
-    parser = _parser(row.form)
+    fmt = _format(row.form)
     text = row.text
     larger = "{" + text + "}"
     to = 1 + len(text)
-    assert _raised(parser, text) == (row.rule, row.where)
-    assert _answered(parser, text) == (row.rule, row.where)
-    assert _raised(parser, larger, 1, to) == (row.rule, row.where + 1)
-    assert _answered(parser, larger, 1, to) == (row.rule, row.where + 1)
+    assert _raised(fmt, text) == (row.rule, row.where)
+    assert _answered(fmt, text) == (row.rule, row.where)
+    assert _raised(fmt, larger, 1, to) == (row.rule, row.where + 1)
+    assert _answered(fmt, larger, 1, to) == (row.rule, row.where + 1)
     assert normalize(row.form, text) == row.value
     assert _value_index(row.form, row.value) == row.value_index or row.rule == "EMPTY"
     if row.rule != "EMPTY":
@@ -151,24 +152,24 @@ def test_the_rows_hold_every_form_but_none() -> None:
 def test_the_longest_value_is_refused_at_its_last_character(form: Normalization) -> None:
     # The form changes the text: each composes A and U+030A, decomposes U+00C5 or folds A, and the
     # forms that decompose are given U+00C5 alone, which each makes two.
-    parser = _parser(form, max_length=2048)
+    fmt = _format(form, max_length=2048)
     text = "\u00c5" * 1023 + "a!" if form in ("NFD", "NFKD") else "A\u030a\u00c5" * 682 + "a!"
     value = normalize(form, text)
-    # The text or the value is 2,048 code points, the most that a parser holds.
+    # The text or the value is 2,048 code points, the most that a fmt holds.
     assert max(len(text), len(value)) == 2048 and len(value) <= 2048
-    assert _raised(parser, text) == (NIC, len(text) - 1)
+    assert _raised(fmt, text) == (NIC, len(text) - 1)
     assert _value_index(form, value) == len(value) - 1
 
 
 def test_a_long_run_that_the_form_makes_as_one_is_answered_by_its_start() -> None:
-    # The longest a parser puts in a form, of 30 marks, included. U+0338 is reordered before every
+    # The longest a fmt puts in a form, of 30 marks, included. U+0338 is reordered before every
     # U+0301 and composes = into U+2260; and a profile that excludes U+0301 refuses the first of
     # them once U+0323, of a lower class, is reordered before them all.
-    nfc = _parser("NFC", max_length=2048)
+    nfc = _format("NFC", max_length=2048)
     composed = "a=" + "\u0301" * 29 + "\u0338"
     assert _raised(nfc, composed) == (NIC, 1)
     assert normalize("NFC", composed) == "a\u2260" + "\u0301" * 29
-    no_acute = IdentifierParser(IdentifierProfile(exclude="\u0301"), max_length=2048)
+    no_acute = IdentifierFormat(profile=IdentifierProfile(exclude="\u0301"), max_length=2048)
     reordered = "q" + "\u0301" * 15 + "\u0323" * 15
     assert _raised(no_acute, reordered) == (NIC, 1)
     assert normalize("NFC", reordered) == "q" + "\u0323" * 15 + "\u0301" * 15
@@ -298,14 +299,14 @@ def test_a_random_text_is_refused_where_the_scan_of_every_prefix_refuses_it() ->
                     exclude=base.exclude,
                     normalization=form,
                 )
-                parser = IdentifierParser(profile, max_length=2_048)
-                refusal = parser.refusal(text)
+                fmt = IdentifierFormat(profile=profile, max_length=2_048)
+                refusal = refusal_of(fmt, text)
                 if refusal is None:
                     counts["read"] += 1
                     continue
                 assert isinstance(refusal, IdentifierSyntaxError), (form, [ord(c) for c in text])
                 larger = "{" + text + "}"
-                other = parser.refusal(larger, 1, 1 + len(text))
+                other = refusal_of(fmt, larger, 1, 1 + len(text))
                 assert isinstance(other, IdentifierSyntaxError)
                 assert (other.rule, other.index) == (refusal.rule, refusal.index + 1)
                 counts["refused"] += 1
@@ -354,7 +355,7 @@ def test_a_text_of_8192_code_points_puts_olog_n_prefixes_in_the_form(
     # the value is within max_length 2,048 and the text is refused at its last character.
     counting = _Counting()
     monkeypatch.setattr(_written, "apply", counting)
-    parser = _parser("NFKC_CASEFOLD", max_length=2_048)
+    fmt = _format("NFKC_CASEFOLD", max_length=2_048)
     for text in (
         "a" + "\u00ad" * 8_190 + "!",
         "a\u00ad" * 1_000 + "\u00ad" * 6_000 + "a!",
@@ -362,12 +363,12 @@ def test_a_text_of_8192_code_points_puts_olog_n_prefixes_in_the_form(
     ):
         counting.calls = 0
         assert len(text) <= 8_192
-        assert _raised(parser, text) == (NIC, len(text) - 1)
+        assert _raised(fmt, text) == (NIC, len(text) - 1)
         assert counting.calls <= 16, counting.calls
     # The scan of every prefix would put 8,192 in the form.
     counting.calls = 0
     text = "a" + "\u00ad" * 8_190 + "!"
-    _raised(parser, text)
+    _raised(fmt, text)
     assert counting.calls == 14, counting.calls
 
 
@@ -376,8 +377,8 @@ def test_a_refusal_made_over_more_of_the_text_than_a_value_holds_nothing_of_it(
     form: Normalization,
 ) -> None:
     text = "ZQXJV\u00e9\u0301\ufb01" * 4 + "-"
-    parser = _parser(form)
-    refusal = parser.refusal(text)
+    fmt = _format(form)
+    refusal = refusal_of(fmt, text)
     assert isinstance(refusal, IdentifierSyntaxError)
     assert refusal.args == (refusal.rule, refusal.index)
     assert not hasattr(refusal, "value") and not hasattr(refusal, "in_value")

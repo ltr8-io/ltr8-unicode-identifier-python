@@ -2,7 +2,7 @@
 # Brings what this port reads of the hub into .references/, at the one commit HUB_PIN names:
 #
 #   .references/ucd/                     the Unicode data files that the tables are generated from
-#   .references/conformance/cases/       the parser's stated cases, which the tests read
+#   .references/conformance/cases/       the stated cases, which the tests read
 #   .references/conformance/tools/       ltr8cases.py, which plants wrong answers in a copy of them
 #   .references/PIN                      the commit, which the tests hold to HUB_PIN
 #
@@ -13,7 +13,7 @@
 # nothing half-fetched is left.
 set -euo pipefail
 
-HUB_PIN="9e02ea5ffe2f373f890bf74befd6474ff93a67bc"
+HUB_PIN="2468269e349cbcefefb1b2b3c75ebefedf829363"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REFERENCES="$ROOT/.references"

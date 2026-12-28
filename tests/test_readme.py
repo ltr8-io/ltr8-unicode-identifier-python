@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 import ltr8.unicode_identifier as library
-from ltr8.unicode_identifier import IdentifierParser, IdentifierProfile
+from ltr8.unicode_identifier import IdentifierFormat, IdentifierProfile
 from tests.test_conformance_suite import CAPABILITIES, FAMILIES, TOTAL
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,13 +43,16 @@ class _Stated(ast.NodeTransformer):
 
 
 def test_the_examples_answer_as_written() -> None:
+    checked: list[str] = []
+
     def check(value: object, stated: str) -> None:
         assert ascii(value) == stated
+        checked.append(stated)
 
     # One after another, as a reader meets them, so a later one uses the names of an earlier.
     names: dict[str, Any] = {"check": check}
     blocks = _BLOCK.findall(README)
-    assert len(blocks) == README.count("```python") == 7
+    assert len(blocks) == README.count("```python") == 11
     stated = 0
     for indent, block in blocks:
         source = "".join(line.removeprefix(indent) for line in block.splitlines(keepends=True))
@@ -59,7 +62,9 @@ def test_the_examples_answer_as_written() -> None:
         # A comment after anything but an expression would not be checked.
         assert transformer.count == len(re.findall(_STATED.pattern, source, re.MULTILINE))
         stated += transformer.count
-    assert stated == 31
+    assert stated == 43
+    # Each was run: an expression in an ``except`` that was never entered checks nothing.
+    assert len(checked) == stated
 
 
 def test_names_every_public_name() -> None:
@@ -69,10 +74,10 @@ def test_names_every_public_name() -> None:
 
 def test_states_the_limits_and_the_conformance_counts() -> None:
     assert "| An identifier | 256 | 2,048 |" in PROSE
-    assert IdentifierParser(IdentifierProfile()).max_length == 256
-    assert IdentifierParser(IdentifierProfile(), max_length=2048).max_length == 2048
+    assert IdentifierFormat(profile=IdentifierProfile()).max_length == 256
+    assert IdentifierFormat(profile=IdentifierProfile(), max_length=2048).max_length == 2048
     with pytest.raises(ValueError, match="above 2048"):
-        IdentifierParser(IdentifierProfile(), max_length=2049)
+        IdentifierFormat(profile=IdentifierProfile(), max_length=2049)
     assert f"{TOTAL:,} cases of {len(FAMILIES)} files" in PROSE
     assert "runs 1,805 and skips 406: the 296 cases of `octets`" in PROSE
     assert "the 110 of `joiners`" in PROSE
@@ -93,7 +98,7 @@ def test_states_the_input_ceiling_and_the_cost_of_the_worst_text_at_it() -> None
     assert "More than 30 marks in a row is a limit" in PROSE
     assert "The dearest text at the input ceiling is U+FDFA under `NFKC`, on every host." in PROSE
     assert "a letter and 8,191 marks in descending runs of their combining classes" in PROSE
-    assert "A parser has no such allowance." in PROSE
+    assert "A format has no such allowance." in PROSE
     assert "`normalize` and `skeleton` may grow to 128 from 256 to 2,048" in PROSE
     assert "python scripts/measure.py --ceiling" in README
     # The costs it states are each a row of its table, for the two Pythons that CI runs.
@@ -118,12 +123,12 @@ def test_states_each_ceiling_of_the_costs_it_names() -> None:
     assert len(ceilings) == 16
     shapes = len(measure["_shapes"]())
     assert f"tries {shapes} shapes of text at 256 and at 2,048 for each of 16" in PROSE
-    assert "The four parsers are given 256, 2,048 and 8,192 code points" in PROSE
+    assert "The four formats are given 256, 2,048 and 8,192 code points" in PROSE
     assert measure["CEILING"] == 8192
     assert "**On CPython 3.12.0, 3.13.0 and 3.14.0 the host's `unicodedata.normalize` is" in PROSE
     assert "normalize NFC" in measure["NORMALIZING"] and "skeleton" in measure["NORMALIZING"]
-    # A parser refuses a long run of marks before any form, so it has no allowance for a host.
-    assert not any(name.startswith("parse") for name in measure["NORMALIZING"])
+    # A format refuses a long run of marks before any form, so it has no allowance for a host.
+    assert not any(name.startswith("is_valid") for name in measure["NORMALIZING"])
     assert set(measure["NORMALIZING"]) <= set(ceilings)
 
 

@@ -35,7 +35,7 @@ def _nfkc_casefold_table() -> dict[int, str]:
 
 def check_form(form: object) -> Normalization:
     """The form, or the caller's error."""
-    if not isinstance(form, str):
+    if not issubclass(type(form), str):
         raise TypeError(f"the form must be a str, not {type(form).__name__}")
     # A subclass of ``str`` may compare as it likes.
     name = plain(form)

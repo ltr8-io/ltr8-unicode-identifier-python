@@ -5,6 +5,58 @@ in every port; its patch is this port's own.
 
 ## Unreleased
 
+- **Breaking: `IdentifierParser` is removed**, and `IdentifierFormat` takes its place
+  (ltr8-io/ltr8-io-standards#99). Gone are `IdentifierParser(profile, min_length=, max_length=)`,
+  `parse`, `try_parse`, `is_valid`, `refusal`, `profile`, `min_length` and `max_length` of a parser.
+  `README.md`, Moving from 1.1, gives the call that replaces each. A format reads every text a
+  parser of the same options read, to the same identifier, and refuses every other with the same
+  error, the same rule and the same index. `refusal`, which answered the error in place of raising
+  it, has no successor: a caller catches the error of `read`, or gives a refusal of its
+  own.
+- **Breaking: the profile is given by keyword**: `IdentifierFormat(profile=...)`, and it is
+  `IdentifierProfile()` where none is given.
+- **Breaking: `IdentifierConstraintError.args` hold three, `(constraint, bound, count)`**, where in
+  1.1 they held two, `(constraint, bound)`. A caller that unpacked them, `constraint, bound =
+  error.args`, unpacks three, or reads `error.constraint` and `error.bound`; one that compared
+  `args` with a pair compares a triple. An error made with two arguments, as 1.1 made it, has
+  `args` of `(constraint, bound, None)`.
+- **Added: `IdentifierFormat`**, which reads and writes an identifier of one profile under one set
+  of options.
+  - `IdentifierFormat(*, profile, min_length, max_length, read_refusal, write_refusal)`, each by
+    keyword, and `IdentifierFormat.STANDARD`, the format of none, UAX #31's default identifier in
+    `NFC`. `profile`, `min_length` and `max_length` answer what is in force, given or by default.
+  - `read` answers the identifier, `read_str` the text as given and `read_value` what
+    an `IdentifierValue` given at the read makes of the text, its range and the identifier;
+    `try_read`, `try_read_str` and `try_read_value` answer `None` in place of a refusal,
+    and `is_valid` a `bool`. Each takes a whole text or the range `pos` and `endpos` of one, as
+    `re.Pattern.match` does. A value function that answers `None` is a `TypeError`.
+  - `write` answers a text that `read_str` reads, as it is given, and refuses one it would
+    refuse; `is_writable` answers whether it would, of a whole text or of the range `pos` and
+    `endpos` of one. An identifier that a form lengthened to more than 30 marks in a row is read
+    and not written, the owner's choice of 2026-12-16; the text it was read from is written.
+  - `IdentifierFormat.ReadRefusal` has `syntax`, `length` and `limit`, each handed the very text the
+    read was given, its range and the format, and answering the exception to raise; `syntax` is
+    handed the value the form made and the index in it, where the form changed the range, and
+    `None` for both where it did not. `IdentifierFormat.WriteRefusal` has the same three, handed
+    the caller's own text, and `length` no text. `DEFAULT_READ_REFUSAL` and
+    `DEFAULT_WRITE_REFUSAL` answer the library's errors. A refusal of the caller's is part of the
+    format's equality. The two protocols are shown and pickled by the package's name,
+    `ltr8.unicode_identifier.IdentifierFormat.ReadRefusal`, as `inspect.signature` of the format
+    shows them.
+  - The quiet reads, `is_valid` and `is_writable` raise no exception in the library's frames
+    and call no refusal.
+- **Added: `IdentifierConstraintError.count`**, the code points of the value held to the bound: of
+  the value the form made of the range read, or of the text to write. It is the third argument,
+  `IdentifierConstraintError(constraint, bound, count=None)`, and the third of `args` (the break
+  above); a caller that makes one with two arguments has a `count` of `None`. Its message is
+  unchanged.
+- **Changed: no method of a `str` subclass is called** by a read, a write or a check, and a name
+  given as an option is made the plain `str` it holds by `str.__str__` before it is judged. A type
+  is asked of `type()` and not of `isinstance`, so an object that is no `str` but whose
+  `__class__` says it is one is a `TypeError`, as it was in 1.1 by another path.
+- **Changed: the hub's suite is read at commit `2468269`**, in place of `9e02ea5`; only the hub's
+  documents changed between them.
+
 ## 1.1.0 - 2026-12-17
 
 The first release. It answers the profiles and the parser of UAX #31, the normalization forms of
