@@ -5,6 +5,8 @@ runs on it. Its type is asked of ``type``, and not of ``isinstance``, which asks
 ``__class__`` where its type is no ``str``, and which that object may answer as it likes.
 """
 
+from typing import cast
+
 
 def plain(text: object) -> str:
     """The caller's text as a plain ``str``, which is the same object where it is one already."""
@@ -27,7 +29,7 @@ def character(given: object) -> str:
 
 def position(given: object, name: str) -> int:
     """An index or an option as a plain ``int``, of which a ``bool`` is none."""
-    if isinstance(given, bool) or not isinstance(given, int):
+    if type(given) is bool or not issubclass(type(given), int):
         raise TypeError(f"{name} must be an int, not {type(given).__name__}")
     # An ``int`` subclass may compare as it likes, so what is held is the plain number.
-    return int.__index__(given)
+    return int.__index__(cast(int, given))

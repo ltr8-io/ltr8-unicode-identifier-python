@@ -7,21 +7,26 @@ an object that is no ``str`` can answer through its ``__class__``. Each subclass
 method of its own that is called, its attributes among them.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from functools import partial
 from typing import Any
 
 import pytest
 
 from ltr8.unicode_identifier import (
+    ConfusableScope,
     IdentifierConstraintError,
     IdentifierFormat,
     IdentifierLimitError,
     IdentifierProfile,
     IdentifierSyntaxError,
+    IncoherentProfileError,
+    Unicode,
+    Violation,
     is_normalized,
     normalize,
 )
+from ltr8.unicode_identifier._unicode import _MAKE, _scope, _Version
 from tests import LONE
 
 CALLED: list[str] = []
@@ -310,3 +315,67 @@ def test_an_object_that_says_it_is_a_str_is_refused_by_its_type() -> None:
         normalize(lie, "a")
     with pytest.raises(TypeError, match=r"^the text must be a str, not _NoStr$"):
         normalize("NFC", lie)
+
+
+def _posing_as(cls: type) -> Any:
+    """An object of no attribute of ``cls`` whose ``__class__`` says it is one."""
+
+    class Posing:
+        @property  # type: ignore[misc]
+        def __class__(self) -> type:
+            return cls
+
+    made = Posing()
+    assert isinstance(made, cls)
+    return made
+
+
+class _Iterating(tuple[str, ...]):
+    """A tuple whose ``__iter__`` answers names it does not hold."""
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(("other", "names"))
+
+
+def _one_of_each() -> list[object]:
+    scope = Unicode.latest().confusable_scope()
+    assert scope.add("paypal") is None
+    collision = scope.add("paypa\u04cf")
+    assert collision is not None
+    violation = IdentifierProfile().violation("1a")
+    assert violation is not None
+    return [violation, IdentifierProfile(), collision, Unicode.latest(), IdentifierFormat.STANDARD]
+
+
+@pytest.mark.parametrize("value", _one_of_each(), ids=lambda value: type(value).__name__)
+def test_an_object_posing_as_a_value_of_the_library_is_unequal_to_it(value: object) -> None:
+    posing = _posing_as(type(value))
+    # Where the other is told by ``isinstance``, each of these raises AttributeError.
+    assert value != posing and posing != value
+    assert not value == posing and not posing == value  # noqa: SIM201
+    assert hash(value) == hash(value) and isinstance(hash(posing), int)
+    assert value == value  # noqa: PLR0124
+
+
+def test_an_object_posing_as_an_argument_is_refused_by_its_type() -> None:
+    # Where each is told by ``isinstance``: the host's TypeError of ``int.__index__``, a refusal
+    # that holds the object, a refusal of a str, and the host's TypeError of an iteration.
+    with pytest.raises(TypeError, match=r"^max_length must be an int, not Posing$"):
+        IdentifierFormat(max_length=_posing_as(int))
+    with pytest.raises(TypeError, match=r"^pos must be an int, not Posing$"):
+        IdentifierFormat.STANDARD.read("a", _posing_as(int))
+    with pytest.raises(TypeError, match=r"^the violations must be a tuple of Violation$"):
+        IncoherentProfileError((_posing_as(Violation),))
+    with pytest.raises(TypeError, match=r"^the violations must be a tuple of Violation$"):
+        IncoherentProfileError(_posing_as(tuple))
+    with pytest.raises(TypeError, match=r"object is not iterable$"):
+        Unicode.latest().first_collision(_posing_as(str))
+    with pytest.raises(TypeError, match=r"^the names must be a tuple of str$"):
+        _scope("17.0", _posing_as(tuple))
+    # A tuple of a subclass is read as the tuple it holds, and not as its ``__iter__`` says.
+    scope = _scope("17.0", _Iterating(("paypal",)))
+    assert len(scope) == 1 and scope.look_alike("paypa\u04cf") == "paypal"
+    with pytest.raises(TypeError, match=r"^a ConfusableScope is made by"):
+        ConfusableScope(_MAKE, _posing_as(Unicode))
+    with pytest.raises(TypeError, match=r"^a Unicode is made by"):
+        Unicode(_posing_as(_Version))
