@@ -86,11 +86,15 @@ from 3.12 to 3.15, and a test holds the host's version to the table in the READM
   commit, fails the tests and is never skipped. `HUB_PIN` is the port's one pin: the line the hub's
   `scripts/check-ucd.sh` reads, as its `docs/adding-a-port.md` asks, and the line
   `tests/hub_adapter.py` reads the pin from. No other file states it.
-- `LTR8_HUB_UNICODE_IDENTIFIER` names another checkout of the hub to read the cases of, in place of
-  `.suite/`, so that a change to the suite is tried before the pin moves. It is held to the pin as
-  `.suite/` is, by a `PIN` file at its top that names the commit. With it, the hub's
+- `LTR8_HUB_UNICODE_IDENTIFIER` names another directory of the hub's suite to read the cases of. A
+  git checkout of the hub is held by its own commit: its `HEAD` must be the commit `HUB_PIN` names
+  in `scripts/fetch-references.sh`, nothing under its `conformance/` may differ from that commit,
+  each file compared with the commit's blob so that no index flag or ignore hides a change, and a
+  `PIN` in it is not read. Any other directory is held by its `PIN`, as `.suite/` is. To try a
+  change to the suite before the pin moves, commit it in a clone of the hub, set `HUB_PIN` to that
+  commit in the working tree alone, uncommitted, and name the clone. With it, the hub's
   `ltr8cases.py plant` shows that the reader finds a fault: give `--out` a directory
-  `conformance/cases` within the one it names.
+  `conformance/cases` within one that holds a `PIN` of the pin, and name that directory.
 
 The tests and CI hold memory alone (`scripts/measure.py --memory`): no clock decides a test.
 `python scripts/measure.py`, run by hand, holds time too.
