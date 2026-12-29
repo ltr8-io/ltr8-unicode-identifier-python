@@ -14,8 +14,7 @@ from ltr8.unicode_identifier import (
 )
 from ltr8.unicode_identifier._profile import _WITH_INDEX, _WITHOUT_CODE_POINT, _violation
 from ltr8.unicode_identifier._types import RULES
-from tests import LONE
-from tests.test_conformance_suite import HOST_IS_15_0
+from tests import HOST_IS_15_0, LONE
 
 
 def _rule(profile: IdentifierProfile, text: str) -> str | None:

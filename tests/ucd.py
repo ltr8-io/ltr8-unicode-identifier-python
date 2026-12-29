@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / ".references" / "ucd"
+DATA = ROOT / ".suite" / "ucd"
 VERSIONS = {
     "15.0": "15.0.0",
     "15.1": "15.1.0",

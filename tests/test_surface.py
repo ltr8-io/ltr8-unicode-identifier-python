@@ -205,6 +205,10 @@ def test_a_line_of_the_repository_is_at_most_100_columns_and_ascii_in_tests() ->
         for path in sorted((ROOT / folder).rglob("*")):
             if path.suffix not in (".py", ".sh") or "_data_" in path.name or path.name == "_ucd.py":
                 continue
+            # The shared reader, tests/hub/, is the same bytes in every Python port, held so by its
+            # own tests, and is no file of this port's to keep to this port's rules.
+            if path.parent == ROOT / "tests" / "hub":
+                continue
             text = path.read_text(encoding="utf-8")
             for number, line in enumerate(text.splitlines(), 1):
                 assert len(line) <= 100, f"{path.name}:{number}"

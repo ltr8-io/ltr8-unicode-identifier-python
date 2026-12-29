@@ -15,7 +15,7 @@ import pytest
 
 import ltr8.unicode_identifier as library
 from ltr8.unicode_identifier import IdentifierFormat, IdentifierProfile
-from tests.test_conformance_suite import CAPABILITIES, FAMILIES, TOTAL
+from tests.hub_adapter import COUNTS, COUNTS_15_0
 
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -78,18 +78,23 @@ def test_states_the_limits_and_the_conformance_counts() -> None:
     assert IdentifierFormat(profile=IdentifierProfile(), max_length=2048).max_length == 2048
     with pytest.raises(ValueError, match="above 2048"):
         IdentifierFormat(profile=IdentifierProfile(), max_length=2049)
-    assert f"{TOTAL:,} cases of {len(FAMILIES)} files" in PROSE
-    assert "runs 1,805 and skips 406: the 296 cases of `octets`" in PROSE
-    assert "the 110 of `joiners`" in PROSE
-    assert "it runs 1,915 and skips the 296" in PROSE
-    assert TOTAL - CAPABILITIES["octets"] - CAPABILITIES["joiners"] == 1_805
-    assert TOTAL - CAPABILITIES["octets"] == 1_915
+    total = COUNTS.run + sum(COUNTS.skipped.values())
+    assert total == COUNTS_15_0.run + sum(COUNTS_15_0.skipped.values())
+    assert f"{total:,} cases of 17 files, written to version 3 of the case format" in PROSE
+    skipped = sum(COUNTS_15_0.skipped.values())
+    assert f"suite runs {COUNTS_15_0.run:,} and skips {skipped}" in PROSE
+    assert f"the {COUNTS_15_0.skipped['octets']} cases of `octets`" in PROSE
+    assert f"the {COUNTS_15_0.skipped['joiners']} of `joiners`" in PROSE
+    assert f"it runs {COUNTS.run:,} and skips the {COUNTS.skipped['octets']}" in PROSE
     assert "The 25 cases of the input ceiling that are of a text are run" in PROSE
     assert (
-        "and so are the 117 of marks in a row, but the 2 of them that hold a joiner on 3.12"
+        "and so are the 198 of marks in a row, but the 2 of them that hold a joiner on 3.12"
         in PROSE
     )
     assert "the 7 of octets are skipped" in PROSE
+    assert "the 68 that state a count among them, and each of the 44 values" in PROSE
+    assert COUNTS.asked["read again"] == 68
+    assert COUNTS.asked["read again"] - COUNTS.asked["read again, nothing read"] == 44
 
 
 def test_states_the_input_ceiling_and_the_cost_of_the_worst_text_at_it() -> None:

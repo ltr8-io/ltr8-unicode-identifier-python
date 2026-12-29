@@ -62,8 +62,11 @@ in every port; its patch is this port's own.
   posing as a `str` is taken by `first_collision` as the iterable it is, where in 1.1 it was refused
   as one `str`: its names are read where it iterates, and it is the host's `TypeError` where it
   does not.
-- **Changed: the hub's suite is read at commit `2468269`**, in place of `9e02ea5`; only the hub's
-  documents changed between them.
+- **Changed: the hub's suite is read at commit `ec686f6`**, in place of `9e02ea5`, written to
+  version 3 of the case format, by the reader every Python port shares. Its 2,478 cases, 267 more
+  than at `9e02ea5`, hold the write of each text, the count of each refusal for a length, and the
+  identifier read, written; the library answers each as stated. The pin is `HUB_PIN` of
+  `scripts/fetch-references.sh`, which fetches the hub's data and the suite into `.suite/`.
 
 ## 1.1.0 - 2026-12-17
 

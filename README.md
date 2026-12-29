@@ -375,15 +375,29 @@ hub's `docs/differences.md` says so.
 
 ## Conformance
 
-The tests run the hub's stated cases, `conformance/cases/` at the commit
-`scripts/fetch-references.sh` pins: 2,211 cases of 16 files. On Python 3.12 the suite runs 1,805 and
-skips 406: the 296 cases of `octets`, which a `str` has none of, and the 110 of `joiners`, which a
-host of Unicode 15.0 reads otherwise. On 3.13, 3.14 and 3.15 it runs 1,915 and skips the 296. The 25
-cases of the input ceiling that are of a text are run, and so are the 117 of marks in a row, but the
-2 of them that hold a joiner on 3.12; each is held to its limit's kind with its figure and its
-index, and the 7 of octets are skipped. The
-tests also compare the tables with the hub's data files, which `scripts/generate_tables.py` reads to
-write them, and CI fails if the tables are not what it writes.
+The tests read the project's conformance suite at the hub commit that `scripts/fetch-references.sh`
+pins: 2,478 cases of 17 files, written to version 3 of the case format. On Python 3.12 the suite
+runs 2,071 and skips 407: the 296 cases of `octets`, which a `str` has none of, and the 111 of
+`joiners`, which a host of Unicode 15.0 reads otherwise. On 3.13, 3.14 and 3.15 it runs 2,182 and
+skips the 296. The 25 cases of the input ceiling that are of a text are run, and so are the 198 of
+marks in a row, but the 2 of them that hold a joiner on 3.12; each is held to its limit's kind with
+its figure and its index, and the 7 of octets are skipped. The 55 cases of a lone surrogate are run,
+which a `str` holds. Every refusal for a length is held to its count and its bound, the 68 that
+state a count among them, and each of the 44 values that such a text has is read again and written
+again, and refused for the case's length with the case's count.
+
+Each case is asked of the format of no option, of `IdentifierFormat.STANDARD` where the case sets
+none, and of one made with the case's options, the library's refusals or a caller's: through every
+read, to the identifier, to the text as given and to a value of the caller's, of the read that
+answers `None`, of `is_valid`, of `is_writable`, of a range of a larger text, and of the write of
+the text as given. A refusal is compared exactly, its kind, its rule or constraint, its index, its
+count and its bound, and holds nothing of the caller's text or of its surroundings in a range. A
+wrong answer planted in a copy of the cases, or in the library's answers, fails the suite. The
+suite's reader is `tests/hub/`, the same bytes in every Python port, and `tests/hub_adapter.py` is
+this port's adapter of it.
+
+The tests also compare the tables with the hub's data files, which `scripts/generate_tables.py`
+reads to write them, and CI fails if the tables are not what it writes.
 
 ## What a refusal holds
 
@@ -505,9 +519,9 @@ python scripts/measure.py --memory
 The tests and CI hold memory alone, which is the same on every run. `python scripts/measure.py`,
 run by hand, holds time as well, and a clock decides nothing else.
 
-`scripts/fetch-references.sh` takes the hub's data and cases at its pinned commit into
-`.references/`, which is not committed. `scripts/generate_tables.py` writes the tables of the
-library from the data, and `--check` fails where they are not what it writes.
+`scripts/fetch-references.sh` takes the hub's data and its conformance suite at the commit its
+`HUB_PIN` names into `.suite/`, which is not committed. `scripts/generate_tables.py` writes the
+tables of the library from the data, and `--check` fails where they are not what it writes.
 
 ## Issues and contributions
 
