@@ -3,6 +3,7 @@ ltr8-unicode-identifier's adapter to the reader of its hub's suite (``tests/hub/
 the library's names meet the suite's. ``tests/test_hub_suite.py`` runs the shared tests through it.
 """
 
+import re
 import unicodedata
 from collections.abc import Mapping
 from pathlib import Path
@@ -34,7 +35,14 @@ from tests.hub.suite import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-PIN = (ROOT / "SUITE_PIN").read_text(encoding="ascii").strip()
+# The one pin, the line of scripts/fetch-references.sh that the hub's scripts/check-ucd.sh reads.
+_PINS = re.findall(
+    r'^HUB_PIN="([0-9a-f]{40})"$',
+    (ROOT / "scripts" / "fetch-references.sh").read_text(encoding="utf-8"),
+    re.MULTILINE,
+)
+assert len(_PINS) == 1, "scripts/fetch-references.sh states no one HUB_PIN"
+PIN = _PINS[0]
 _LARGEST = 2**53 - 1
 
 # The host's version of Unicode: on 15.0, U+200C and U+200D are no XID_Continue, and the cases the

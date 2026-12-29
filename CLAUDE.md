@@ -50,8 +50,8 @@ Three of the project's rules bear on every change here:
 
 ## Provenance
 
-Written from the hub's documents, `conformance/cases/` and `ucd/` at the commit `SUITE_PIN`
-names, from UAX #31, UAX #15 and UTS #39 as unicode.org serves them,
+Written from the hub's documents, `conformance/cases/` and `ucd/` at the commit
+`scripts/fetch-references.sh` pins, from UAX #31, UAX #15 and UTS #39 as unicode.org serves them,
 and from no other port's code. The Java, TypeScript, Rust and Go ports were not read before the
 answers passed the suite. After they passed, the hub's comparison (`conformance/run.sh`) was run
 with the Java and the TypeScript on hosts of 15.0 and 17.0, and with the Java alone on 15.1 and
@@ -67,7 +67,7 @@ python -m pip install --group dev
 ruff check
 ruff format --check
 mypy
-scripts/fetch-suite.sh
+scripts/fetch-references.sh
 python scripts/generate_tables.py --check
 pytest
 python scripts/measure.py --memory
@@ -80,10 +80,12 @@ CI has two jobs, `Python 3.12` (3.12.0, `ubuntu-24.04`) and `Python 3.15` (`ubun
 tests that depend on the host's Unicode version are written so that each passes on every Python
 from 3.12 to 3.15, and a test holds the host's version to the table in the README.
 
-- `scripts/fetch-suite.sh` takes the hub's `ucd/` and `conformance/` at the commit `SUITE_PIN`
+- `scripts/fetch-references.sh` takes the hub's `ucd/` and `conformance/` at the commit `HUB_PIN`
   names into `.suite/`, from the sibling checkout `../ltr8-unicode-identifier` where that holds the
   commit, and otherwise from GitHub, with no token. A suite that is not fetched, or is of another
-  commit, fails the tests and is never skipped.
+  commit, fails the tests and is never skipped. `HUB_PIN` is the port's one pin: the line the hub's
+  `scripts/check-ucd.sh` reads, as its `docs/adding-a-port.md` asks, and the line
+  `tests/hub_adapter.py` reads the pin from. No other file states it.
 - `LTR8_HUB_UNICODE_IDENTIFIER` names another checkout of the hub to read the cases of, in place of
   `.suite/`, so that a change to the suite is tried before the pin moves. It is held to the pin as
   `.suite/` is, by a `PIN` file at its top that names the commit. With it, the hub's

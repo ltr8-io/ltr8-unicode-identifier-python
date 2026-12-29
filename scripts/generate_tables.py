@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Writes the tables of ``src/ltr8/unicode_identifier/`` from the hub's ``ucd/``, which
-``scripts/fetch-suite.sh`` brings to ``.suite/ucd/`` at the pin. No table is written by
+``scripts/fetch-references.sh`` brings to ``.suite/ucd/`` at the pin. No table is written by
 hand. The output is the same on every host, so CI runs this with ``--check`` and fails where a
 committed table is not what this writes.
 
@@ -252,7 +252,7 @@ def main(argv: list[str]) -> int:
         print("usage: generate_tables.py [--check]", file=sys.stderr)
         return 2
     if not (REFERENCES / "ucd" / NEWEST).is_dir():
-        print("generate_tables: no .suite/ucd: run scripts/fetch-suite.sh", file=sys.stderr)
+        print("generate_tables: no .suite/ucd: run scripts/fetch-references.sh", file=sys.stderr)
         return 2
     failed = False
     for path, text in outputs(REFERENCES).items():

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Brings what this port reads of the hub into .suite/, at the one commit SUITE_PIN names:
+# Brings what this port reads of the hub into .suite/, at the one commit HUB_PIN names:
 #
 #   .suite/ucd/                    the Unicode data files that the tables are generated from
 #   .suite/conformance/cases/      the conformance suite, which the tests read
@@ -7,11 +7,16 @@
 #   .suite/PIN                     the commit, which the reader (tests/hub/suite.py) holds to the
 #                                  pin its adapter states (tests/hub_adapter.py)
 #
+# HUB_PIN is the port's one pin, the line the hub's scripts/check-ucd.sh reads; the suite's reader
+# (tests/hub_adapter.py) reads it from here too.
+#
 # The files come from the sibling checkout ../ltr8-unicode-identifier when it holds the commit,
 # read from the commit and never from its working tree, and otherwise from GitHub, with no token.
 # A .suite/ already at the pin is left alone; any other is replaced whole. On failure the .suite/
 # there was stays as it was, and nothing half-fetched is left.
 set -euo pipefail
+
+HUB_PIN="ec686f6255a1928665003d5ad969ce2b243de3cf"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SUITE="$ROOT/.suite"
@@ -20,16 +25,15 @@ HUB="$ROOT/../$NAME"
 WANTED=(ucd conformance)
 
 fail() {
-  echo "fetch-suite: $*" >&2
+  echo "fetch-references: $*" >&2
   exit 1
 }
 
-pin="$(cat "$ROOT/SUITE_PIN")"
-[[ "$pin" =~ ^[0-9a-f]{40}$ ]] || fail "SUITE_PIN does not hold one commit: '$pin'"
+pin="$HUB_PIN"
 
 if [ -d "$SUITE/ucd" ] && [ -d "$SUITE/conformance/cases" ] && [ -d "$SUITE/conformance/tools" ] \
   && [ -f "$SUITE/PIN" ] && [ "$(cat "$SUITE/PIN")" = "$pin" ]; then
-  echo "fetch-suite: .suite/ is already at $pin"
+  echo "fetch-references: .suite/ is already at $pin"
   exit 0
 fi
 
@@ -43,14 +47,14 @@ mkdir "$stage/tree"
 archive="$stage/archive"
 
 if git -C "$HUB" cat-file -e "$pin^{commit}" 2>/dev/null; then
-  echo "fetch-suite: taking $pin from $HUB"
+  echo "fetch-references: taking $pin from $HUB"
   git -C "$HUB" archive --format=tar --output="$archive" "$pin" "${WANTED[@]}" \
     && tar -xf "$archive" -C "$stage/tree" \
     || fail "could not read ${WANTED[*]} at $pin from $HUB"
   source_tree="$stage/tree"
 else
   url="https://codeload.github.com/ltr8-io/$NAME/tar.gz/$pin"
-  echo "fetch-suite: taking $pin from $url"
+  echo "fetch-references: taking $pin from $url"
   curl --fail --silent --show-error --location --retry 3 --output "$archive" "$url" \
     || fail "could not fetch $pin from GitHub"
   # The tarball's one top directory is the repository's name and the commit.
@@ -80,4 +84,4 @@ chmod 755 "$stage"
 
 rm -rf "$SUITE"
 mv "$stage" "$SUITE"
-echo "fetch-suite: .suite/ is at $pin, ${#files[@]} files of cases"
+echo "fetch-references: .suite/ is at $pin, ${#files[@]} files of cases"

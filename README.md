@@ -375,16 +375,16 @@ hub's `docs/differences.md` says so.
 
 ## Conformance
 
-The tests read the project's conformance suite at the hub commit that `SUITE_PIN` names: 2,478
-cases of 17 files, written to version 3 of the case format. On Python 3.12 the suite runs 2,071 and
-skips 407: the 296 cases of `octets`, which a `str` has none of, and the 111 of `joiners`, which a
-host of Unicode 15.0 reads otherwise. On 3.13 and 3.15 it runs 2,182 and skips the 296. The 25 cases
-of the input ceiling that are of a text are run, and so are the 198 of marks in a row, but the 2 of
-them that hold a joiner on 3.12; each is held to its limit's kind with its figure and its index, and
-the 7 of octets are skipped. The 55 cases of a lone surrogate are run, which a `str` holds. Every
-refusal for a length is held to its count and its bound, the 68 that state a count among them, and
-each of the 44 values that such a text has is read again and written again, and refused for the
-case's length with the case's count.
+The tests read the project's conformance suite at the hub commit that `scripts/fetch-references.sh`
+pins: 2,478 cases of 17 files, written to version 3 of the case format. On Python 3.12 the suite
+runs 2,071 and skips 407: the 296 cases of `octets`, which a `str` has none of, and the 111 of
+`joiners`, which a host of Unicode 15.0 reads otherwise. On 3.13 and 3.15 it runs 2,182 and skips
+the 296. The 25 cases of the input ceiling that are of a text are run, and so are the 198 of marks
+in a row, but the 2 of them that hold a joiner on 3.12; each is held to its limit's kind with its
+figure and its index, and the 7 of octets are skipped. The 55 cases of a lone surrogate are run,
+which a `str` holds. Every refusal for a length is held to its count and its bound, the 68 that
+state a count among them, and each of the 44 values that such a text has is read again and written
+again, and refused for the case's length with the case's count.
 
 Each case is asked of the format of no option, of `IdentifierFormat.STANDARD` where the case sets
 none, and of one made with the case's options, the library's refusals or a caller's: through every
@@ -509,7 +509,7 @@ larger text is not kept. A `ConfusableScope` holds each name once with its skele
 
 ```
 python -m pip install --group dev
-scripts/fetch-suite.sh
+scripts/fetch-references.sh
 ruff check && ruff format --check && mypy
 python scripts/generate_tables.py --check
 pytest
@@ -519,9 +519,9 @@ python scripts/measure.py --memory
 The tests and CI hold memory alone, which is the same on every run. `python scripts/measure.py`,
 run by hand, holds time as well, and a clock decides nothing else.
 
-`scripts/fetch-suite.sh` takes the hub's data and its conformance suite at the commit `SUITE_PIN`
-names into `.suite/`, which is not committed. `scripts/generate_tables.py` writes the tables of the
-library from the data, and `--check` fails where they are not what it writes.
+`scripts/fetch-references.sh` takes the hub's data and its conformance suite at the commit its
+`HUB_PIN` names into `.suite/`, which is not committed. `scripts/generate_tables.py` writes the
+tables of the library from the data, and `--check` fails where they are not what it writes.
 
 ## Issues and contributions
 

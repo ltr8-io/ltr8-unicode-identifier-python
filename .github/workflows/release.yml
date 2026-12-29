@@ -58,7 +58,7 @@ jobs:
       # What is fetched is read by the tests and goes into nothing built: the sdist names what it
       # ships.
       - name: Fetch the hub's data and its conformance suite
-        run: scripts/fetch-suite.sh
+        run: scripts/fetch-references.sh
 
       - name: Check that the tables are what the data makes
         run: python scripts/generate_tables.py --check
