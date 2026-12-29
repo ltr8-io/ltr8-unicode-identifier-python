@@ -41,7 +41,7 @@ HOST = unicodedata.unidata_version[:-2]
 
 
 def test_the_tables_are_current() -> None:
-    """The tables are what the generator makes of ``.references/ucd``, and nothing by hand."""
+    """The tables are what the generator makes of ``.suite/ucd``, and nothing by hand."""
     done = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "generate_tables.py"), "--check"],
         capture_output=True,

@@ -50,12 +50,13 @@ dev = [
 packages = ["src/ltr8"]
 
 [tool.hatch.build.targets.sdist]
-# The tests ship, and with them scripts/fetch-references.sh, which fetches the hub's data and
-# cases that they read and that the tables are made from; what it fetches, .references/, does not.
+# The tests ship, and with them the pin and scripts/fetch-suite.sh, which fetch the hub's data and
+# its conformance suite, which they read and the tables are made from; .suite/ itself does not.
 include = [
   "/src",
   "/tests",
   "/scripts",
+  "/SUITE_PIN",
   "/LICENSE",
   "/NOTICE",
   "/LICENSE-unicode.txt",

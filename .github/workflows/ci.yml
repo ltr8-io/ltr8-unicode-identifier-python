@@ -48,10 +48,10 @@ jobs:
       - name: Typecheck
         run: mypy
 
-      # The tests read the hub's data and its stated cases at the commit HUB_PIN names, which the
-      # script takes from GitHub into .references/. The tables are made from the data.
-      - name: Fetch the hub's data and cases
-        run: scripts/fetch-references.sh
+      # The tests read the hub's data and its conformance suite at the commit SUITE_PIN names, which
+      # the script takes from GitHub into .suite/. The tables are made from the data.
+      - name: Fetch the hub's data and its conformance suite
+        run: scripts/fetch-suite.sh
 
       - name: Check that the tables are what the data makes
         run: python scripts/generate_tables.py --check

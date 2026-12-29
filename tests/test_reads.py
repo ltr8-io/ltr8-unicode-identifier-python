@@ -18,8 +18,7 @@ from ltr8.unicode_identifier import (
     IdentifierSyntaxError,
     normalize,
 )
-from tests import LONE, LONE_LOW, refusal_of
-from tests.test_conformance_suite import HOST_IS_15_0
+from tests import HOST_IS_15_0, LONE, LONE_LOW, refusal_of
 from tests.test_profile import _Forged
 
 DEFAULT = IdentifierFormat(profile=IdentifierProfile())

@@ -50,8 +50,8 @@ Three of the project's rules bear on every change here:
 
 ## Provenance
 
-Written from the hub's documents, `conformance/cases/` and `ucd/` at the commit
-`scripts/fetch-references.sh` pins, from UAX #31, UAX #15 and UTS #39 as unicode.org serves them,
+Written from the hub's documents, `conformance/cases/` and `ucd/` at the commit `SUITE_PIN`
+names, from UAX #31, UAX #15 and UTS #39 as unicode.org serves them,
 and from no other port's code. The Java, TypeScript, Rust and Go ports were not read before the
 answers passed the suite. After they passed, the hub's comparison (`conformance/run.sh`) was run
 with the Java and the TypeScript on hosts of 15.0 and 17.0, and with the Java alone on 15.1 and
@@ -67,7 +67,7 @@ python -m pip install --group dev
 ruff check
 ruff format --check
 mypy
-scripts/fetch-references.sh
+scripts/fetch-suite.sh
 python scripts/generate_tables.py --check
 pytest
 python scripts/measure.py --memory
@@ -79,6 +79,16 @@ PYTHON=python scripts/smoke.sh
 CI has two jobs, `Python 3.12` (3.12.0, `ubuntu-24.04`) and `Python 3.15` (`ubuntu-26.04`). The
 tests that depend on the host's Unicode version are written so that each passes on every Python
 from 3.12 to 3.15, and a test holds the host's version to the table in the README.
+
+- `scripts/fetch-suite.sh` takes the hub's `ucd/` and `conformance/` at the commit `SUITE_PIN`
+  names into `.suite/`, from the sibling checkout `../ltr8-unicode-identifier` where that holds the
+  commit, and otherwise from GitHub, with no token. A suite that is not fetched, or is of another
+  commit, fails the tests and is never skipped.
+- `LTR8_HUB_UNICODE_IDENTIFIER` names another checkout of the hub to read the cases of, in place of
+  `.suite/`, so that a change to the suite is tried before the pin moves. It is held to the pin as
+  `.suite/` is, by a `PIN` file at its top that names the commit. With it, the hub's
+  `ltr8cases.py plant` shows that the reader finds a fault: give `--out` a directory
+  `conformance/cases` within the one it names.
 
 The tests and CI hold memory alone (`scripts/measure.py --memory`): no clock decides a test.
 `python scripts/measure.py`, run by hand, holds time too.
@@ -123,13 +133,37 @@ No version is set, in any file, before the owner has agreed.
 
 Each is easy to break silently; the test that holds it is named.
 
-- **The suite is run for every case and every entry point**, with the range of a larger text, and
-  a planted wrong answer in any family fails it. `test_conformance_suite.py`.
-- **The runner compares the count and the bound of every length refusal exactly**, of a read and
-  of a write: the code points of the value the case's form makes of its text (`count_of`), which
-  the suite states only from version 3 of the case format. A count one more or one less, of a read
-  or of a write, fails it.
-  `test_finds_a_count_one_more_or_one_less_of_a_read_and_of_a_write`.
+- **Every case of the suite is asked, and passes**: 2,478 at the pin, of version 3 of the case
+  format. On a host of Unicode 15.0 the 296 of `octets` and the 111 of `joiners` are declared and
+  skipped, and on every other host the 296 alone; the 55 of a lone surrogate and the 68 of `count`
+  are run. The suite's reader is `tests/hub/`, the same bytes in every Python port, and
+  `tests/hub_adapter.py` is this port's adapter of it, the one file that names the library for it.
+  The count of each file and each capability is asserted, and the capabilities, the README's tables
+  and its own sections are held to the adapter's listing both ways
+  (`test_hub_suite.py::test_the_suite_passes`). Each case is asked of every read of the format of
+  no option, of `STANDARD` and of one made with the reader's caller refusals, of a `str` and of a
+  range of one, of the write of a text and its check, and of the write again of each value read
+  again; each figure of the run is the adapter's exactly, of a host of 15.0 and of one past it, and
+  held to a count of the case files (`::test_the_figures_are_counted_from_the_cases`). A refusal is
+  compared exactly, its kind, its rule or constraint, its index, its count and its bound, of a read
+  and of a write, and holds nothing of the caller's text or its surroundings in a range.
+- **What no reader can hold is listed** in the run's notes, under `NOT HELD:`, for an assessor to
+  read against the hub's README: each section of the README that the adapter states as a string,
+  which says what the reader asks of it, or that it asks a port nothing; the parts of the input
+  that a refusal must not hold, which are the whole text; the reads where moving those parts gives
+  another refusal, so that the words of the two cannot be compared; and `unicode_ceiling`, 18.0,
+  the newest version the hub states its answers for, which the reader does not read from the
+  README. No write declines a value, so no line of a write declined is listed.
+- **A suite that is not fetched, or is of another commit, fails** and never skips
+  (`::test_a_checkout_at_another_commit_or_none_is_a_fault`,
+  `::test_the_environment_names_a_checkout_held_to_the_pin`). Each plant the hub's tool makes, and
+  each table of the README planted, fails the reader by the hold it names
+  (`::test_each_plant_of_the_hub_fails_by_its_hold`,
+  `::test_each_table_of_the_readme_is_held_both_ways`), and so does an answer planted in the
+  library (`::test_each_entry_planted_wrong_fails`, `::test_each_entry_left_out_fails`).
+- **The suite's reader passes over nothing it does not know**: `tests/hub/test_reader.py` runs it
+  over a made-up library and hub (`tests/hub/made_up.py`). No test is skipped (`tests/conftest.py`,
+  `tests/hub/test_reader.py::test_no_test_is_skipped`).
 - **A refusal holds nothing of the text**: not its message, `args`, attributes, `__context__`,
   `__cause__` nor pickle, and no character of it written, escaped or named by its code point.
   `test_a_refusal_holds_nothing_of_the_text`,
@@ -203,15 +237,12 @@ Each is easy to break silently; the test that holds it is named.
   `MARKS_IN_A_ROW` when written, the owner's choice of 2026-12-16 (the hub's `docs/answers.md`,
   Marks in a row). The one write is the bare `write`, of no range, and its check `is_writable`
   takes the range `is_valid` takes. `test_what_a_format_reads_it_writes_and_reads_again`.
-- **The cases of version 3 of the case format that the runner cannot read yet are held by the
-  port's own tests**, until the runner reads that version: the identifier read, written as itself
-  or refused for a run its form lengthened past 30, and a value refused for a length, written
-  again. `test_the_identifier_read_is_written_as_itself_or_refused_for_the_run_a_form_lengthened`,
+- **The writes of version 3 of the case format are held by the port's own tests too**: the
+  identifier read, written as itself or refused for a run its form lengthened past 30, and a value
+  refused for a length, written again.
+  `test_the_identifier_read_is_written_as_itself_or_refused_for_the_run_a_form_lengthened`,
   `test_a_value_refused_for_a_length_is_refused_so_when_written_again`,
   `test_a_value_of_no_identifier_is_not_written_again`.
-- **The suite is asked through the format's public surface**: every read, quiet and loud, of the
-  range of a larger text, the write, and `STANDARD` where a case has no option.
-  `test_conformance_suite.py`.
 - **The tables are what the hub's data makes**, and answer as the files do.
   `test_the_tables_are_current`, `test_identifier_status_is_the_file_of_the_version`,
   `test_a_skeleton_is_what_the_confusables_file_maps`.
