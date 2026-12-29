@@ -238,8 +238,12 @@ FORMAT = FormatAdapter(
     fields=_fields,
     read_again=_read_again,
     reads_octets=False,
-    # The default's U+00A7 is a character of two cases of properties, so U+203B is in its place.
-    around=("\u203b\U0001f40d", "\u00b6\U0001f980"),
+    # The default's U+00A7 is a character of four cases of properties
+    # (properties.neither-first.12, properties.neither.12, properties.id-other-first.35 and
+    # properties.id-other.35), so U+203B is in its place. A lone surrogate ends the text after the
+    # range, so that a read that looks past the range's end for one, which the format refuses at
+    # its first, answers otherwise; the default has none after the range.
+    around=("\u203b\U0001f40d", "\u00b6\U0001f980\udb40"),
     spelling=_spelling,
     held_length=lambda fmt: fmt.max_length,
     refusal_class={
@@ -444,7 +448,24 @@ ADAPTER = Adapter(
         "The options": "its table of the options, read and held to the listing; a refusal of the"
         " options asked through each case of options refused, a profile refused when it is made",
         "The version of Unicode": "its rule asked through declared, joiners on a host of 15.0,"
-        " and the run on each Python of the CI",
+        " and the run on each Python of the CI. What is left out is held by the port's own tests:"
+        " U+0628, U+200C, U+064E, U+0628 by"
+        " test_unicode.py::test_a_joiner_is_permitted_in_the_contexts_of_uts_39 and"
+        " test_reads.py::test_a_joiner_in_a_value_is_judged_by_its_context; an option of the"
+        " wrong type by test_profile.py::test_an_option_that_is_none_is_refused,"
+        " test_reads.py::test_a_text_that_is_no_str_is_a_type_error and"
+        " ::test_a_range_that_is_no_int_is_a_type_error,"
+        " test_format.py::test_a_refusal_lacking_a_method_makes_no_format and"
+        " test_errors.py::test_an_error_made_by_hand_or_by_a_pickle_is_judged; a format of no"
+        " profile by test_reads.py::test_a_format_is_made_of_a_profile_by_keyword_alone; a range"
+        " of a larger text by test_reads.py::"
+        "test_it_reads_a_range_and_an_index_is_into_the_whole_text;"
+        " a value of the caller's own by test_format.py::"
+        "test_the_value_function_is_called_once_after_the_text_is_judged_and_never_answers_none;"
+        " the words of a message by test_errors.py::test_a_syntax_error_has_a_rule_and_an_index,"
+        " ::test_a_constraint_error_has_a_constraint_a_bound_and_a_count and"
+        " ::test_a_limit_error_has_a_limit_a_bound_and_an_index. A character that only some of"
+        " the five versions assign is asked by the hub's comparison of ports, and no test here",
         "Allowed differences": "the allowance of a greatest length of 0 as one not set, which"
         " this port does not take: the three cases are asked as stated",
         "The choices": "the choices, asked through their cases",
