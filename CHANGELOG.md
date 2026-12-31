@@ -5,6 +5,8 @@ in every port; its patch is this port's own.
 
 ## Unreleased
 
+## 1.2.0 - YYYY-MM-DD
+
 - **Breaking: `IdentifierParser` is removed**, and `IdentifierFormat` takes its place
   (ltr8-io/ltr8-io-standards#99). Gone are `IdentifierParser(profile, min_length=, max_length=)`,
   `parse`, `try_parse`, `is_valid`, `refusal`, `profile`, `min_length` and `max_length` of a parser.
@@ -63,10 +65,10 @@ in every port; its patch is this port's own.
   as one `str`: its names are read where it iterates, and it is the host's `TypeError` where it
   does not.
 - **Changed: the hub's suite is read at commit `ec686f6`**, in place of `9e02ea5`, written to
-  version 3 of the case format, by the reader every Python port shares. Its 2,478 cases, 267 more
-  than at `9e02ea5`, hold the write of each text, the count of each refusal for a length, and the
-  identifier read, written; the library answers each as stated. The pin is `HUB_PIN` of
-  `scripts/fetch-references.sh`, which fetches the hub's data and the suite into `.suite/`.
+  version 3 of the case format. Its 2,478 cases, 267 more than at `9e02ea5`, hold the write of each
+  text, the count of each refusal for a length, and the identifier read, written; the library
+  answers each as stated. The pin is `HUB_PIN` of `scripts/fetch-references.sh`, which fetches the
+  hub's data and the suite into `.suite/`.
 
 ## 1.1.0 - 2026-12-17
 
