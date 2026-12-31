@@ -5,6 +5,8 @@ in every port; its patch is this port's own.
 
 ## Unreleased
 
+## 1.2.0 - YYYY-MM-DD
+
 - **Breaking: `IdentifierParser` is removed**, and `IdentifierFormat` takes its place
   (ltr8-io/ltr8-io-standards#99). Gone are `IdentifierParser(profile, min_length=, max_length=)`,
   `parse`, `try_parse`, `is_valid`, `refusal`, `profile`, `min_length` and `max_length` of a parser.
